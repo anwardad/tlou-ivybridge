@@ -22,7 +22,7 @@ public:
     /// input_size is the part read, from the top-left of an input image of input_image_size
     /// (the same when empty). The output (R16G16B16A16Sfloat) is left shader-read-only.
     vk::ImageView Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D input_size,
-                         vk::Extent2D output_size, Settings settings, bool hdr,
+                         vk::Extent2D output_size, Settings settings, bool hdr, u32 api_version,
                          vk::Extent2D input_image_size = {});
 
     /// The image behind the view the last Render returned.
