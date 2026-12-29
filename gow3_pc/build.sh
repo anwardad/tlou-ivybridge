@@ -85,7 +85,7 @@ for patch in gpu/patches/fsr-vulkan/*.patch; do
 done
 # GOW3_PORTABLE=ON (tools/package_linux.sh): the C++ runtime and fmt built into libgow3gpu.so.
 # Use ccache when available; CI and local rebuilds can reuse unchanged translation units.
-const ccache_args=()
+ccache_args=()
 if command -v ccache >/dev/null 2>&1; then
     ccache_args=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
