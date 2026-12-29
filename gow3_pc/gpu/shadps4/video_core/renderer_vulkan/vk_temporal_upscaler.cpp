@@ -2340,8 +2340,8 @@ bool TemporalUpscaler::RedirectSampled(VideoCore::ImageId image,
             .image = vk::Image(ui_image),
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        scheduler.Record([b](vk::CommandBuffer cmd) {
-            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
+        scheduler.Record([b, api_version = instance.ApiVersion()](vk::CommandBuffer cmd) {
+            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, api_version);
         });
     }
     view = Mirror(vk::Image(ui_image), ui_views, info.format, info.mapping);
