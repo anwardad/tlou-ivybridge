@@ -15,6 +15,7 @@
 #include "gow3_settings.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_xess.h"
 
 #if defined(_WIN32) && __has_include(<xess_vk.h>)
@@ -298,7 +299,8 @@ struct Xess::Impl {
             .image = image.image,
             .subresourceRange = {aspect, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier},
+                            instance.ApiVersion());
     }
 
     bool Record(const Frame& frame) {
@@ -432,7 +434,9 @@ struct Xess::Impl {
                              vk::AccessFlagBits2::eShaderStorageWrite |
                              vk::AccessFlagBits2::eShaderSampledRead,
         };
-        frame.cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &output_ready});
+        CmdPipelineBarrier2(frame.cmdbuf,
+                            {.memoryBarrierCount = 1, .pMemoryBarriers = &output_ready},
+                            instance.ApiVersion());
         Barrier(frame.cmdbuf, frame.color, true);
         Barrier(frame.cmdbuf, frame.depth, true);
         Barrier(frame.cmdbuf, frame.motion, true);
