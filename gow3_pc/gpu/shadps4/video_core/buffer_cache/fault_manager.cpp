@@ -162,12 +162,12 @@ void FaultManager::ProcessFaultBuffer() {
             .offset = 0,
             .size = fault_buffer_size,
         };
-        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
+        Vulkan::CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
             .bufferMemoryBarrierCount = 1,
             .pBufferMemoryBarriers = &clear_barrier,
         }, api_version);
     }
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
+    Vulkan::CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .dependencyFlags = vk::DependencyFlagBits::eByRegion,
         .bufferMemoryBarrierCount = 1,
         .pBufferMemoryBarriers = &pre_barrier,
@@ -180,7 +180,7 @@ void FaultManager::ProcessFaultBuffer() {
     const u32 num_workgroups = Common::DivCeil(num_threads, 64u);
     cmdbuf.dispatch(num_workgroups, 1, 1);
 
-    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
+    Vulkan::CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .dependencyFlags = vk::DependencyFlagBits::eByRegion,
         .bufferMemoryBarrierCount = 1,
         .pBufferMemoryBarriers = &post_barrier,
