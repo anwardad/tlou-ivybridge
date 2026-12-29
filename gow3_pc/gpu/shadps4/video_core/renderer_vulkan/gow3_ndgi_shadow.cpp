@@ -1712,7 +1712,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                         .newLayout = to,
                                         .image = image,
                                         .subresourceRange = color_range};
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+        CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
     };
     {
         // Everything the renderer's submissions wrote is visible to this one.
@@ -1720,7 +1720,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                      .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
                                      .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
                                      .dstAccessMask = vk::AccessFlagBits2::eMemoryRead};
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &all});
+        CmdPipelineBarrier2(cmd, {.memoryBarrierCount = 1, .pMemoryBarriers = &all}, instance.ApiVersion());
     }
     barrier(shadow, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal);
     const vk::RenderingAttachmentInfo color_attachment{.imageView = shadow_view,
@@ -1728,10 +1728,10 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                                        .loadOp = vk::AttachmentLoadOp::eClear,
                                                        .storeOp = vk::AttachmentStoreOp::eStore,
                                                        .clearValue = vk::ClearValue{vk::ClearColorValue{std::array{0.0f, 0.0f, 0.0f, 0.0f}}}};
-    cmd.beginRendering({.renderArea = draw.scissor, .layerCount = 1, .colorAttachmentCount = 1,
-                        .pColorAttachments = &color_attachment});
+    CmdBeginRendering(cmd, vk::RenderingInfo{.renderArea = draw.scissor, .layerCount = 1, .colorAttachmentCount = 1,
+                        .pColorAttachments = &color_attachment}, instance.ApiVersion());
     RecordNdgiDraw(cmd, draw);
-    cmd.endRendering();
+    CmdEndRendering(cmd, instance.ApiVersion());
     barrier(shadow, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal);
     const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
                                      .imageExtent = {width, height, 1}};
