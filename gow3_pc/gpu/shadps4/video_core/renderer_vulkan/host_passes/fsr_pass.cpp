@@ -132,7 +132,7 @@ void FsrPass::Create(vk::Device device, VmaAllocator allocator, u32 num_images) 
 
 vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                               vk::Extent2D input_size, vk::Extent2D output_size, Settings settings,
-                              bool hdr, vk::Extent2D input_image_size) {
+                              bool hdr, u32 api_version, vk::Extent2D input_image_size) {
     // gow3: FSR 1 upscales when the window is larger; RCAS alone also runs at the same size.
     if (!Gow3Graphics::FsrPassRuns(settings.enable, settings.use_rcas, int(input_size.width),
                                    int(input_size.height), int(output_size.width),
@@ -184,10 +184,10 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .subresourceRange = simple_subresource,
         },
     };
-    cmdbuf.pipelineBarrier2({
+    CmdPipelineBarrier2(cmdbuf, {
         .imageMemoryBarrierCount = enter_barrier.size(),
         .pImageMemoryBarriers = enter_barrier.data(),
-    });
+    }, api_version);
 
     if (input_image_size.width == 0 || input_image_size.height == 0) {
         input_image_size = input_size;
@@ -268,10 +268,10 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                 .subresourceRange = simple_subresource,
             },
         };
-        cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
             .imageMemoryBarrierCount = img_barrier.size(),
             .pImageMemoryBarriers = img_barrier.data(),
-        });
+        }, api_version);
 
         { // rcas
             consts = {};
@@ -333,7 +333,7 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .image = img.output_image,
             .subresourceRange = simple_subresource,
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_general});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_general}, api_version);
         std::array<vk::DescriptorImageInfo, 3> img_info{{
             {
                 .imageView = input,
@@ -389,10 +389,10 @@ vk::ImageView FsrPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .subresourceRange = simple_subresource,
         },
     };
-    cmdbuf.pipelineBarrier2({
+    CmdPipelineBarrier2(cmdbuf, {
         .imageMemoryBarrierCount = return_barrier.size(),
         .pImageMemoryBarriers = return_barrier.data(),
-    });
+    }, api_version);
 
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();
