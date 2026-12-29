@@ -1413,7 +1413,9 @@ void Instance::CreateAllocator() {
     // buffer.cpp for what happens then).
     const bool low_vram = LowVram::Enabled();
     const VmaAllocatorCreateInfo allocator_info = {
-        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT |
+        .flags = (vk12_features.bufferDeviceAddress
+                     ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT
+                     : 0u) |
                  (low_vram && supports_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT
                                                      : 0u),
         .physicalDevice = physical_device,
