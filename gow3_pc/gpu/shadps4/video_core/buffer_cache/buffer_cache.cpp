@@ -5812,13 +5812,8 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         return;
     }
 
-    boost::container::small_vector<vk::BufferCopy, 8> copies;
-    const auto staging =
-        staging_pool.Request(resident_blocks * sizeof(vk::DeviceAddress), MemoryType::HostUncached);
     ArenaBinds* binds = BindsForArena(arena);
-    auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
-    u64 offset = staging.offset;
-    for (const auto& piece : pieces) {
+    const auto bind_piece = [&](const auto& piece) -> const vk::SparseMemoryBind& {
         Backing backing;
         backing.start = piece.start;
         backing.end = piece.end;
@@ -5828,24 +5823,38 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         resident_ranges.Add(backing);
 
         LOG_INFO(Render, "Making range start={}, end={} resident", backing.start, backing.end);
-
-        const auto& bind = binds->binds.emplace_back(vk::SparseMemoryBind{
+        return binds->binds.emplace_back(vk::SparseMemoryBind{
             .resourceOffset = (piece.start << block_shift) - arena->cpu_addr,
             .size = (piece.end - piece.start) << block_shift,
             .memory = piece.memory,
             .memoryOffset = piece.offset,
         });
+    };
 
-        for (u32 block = 0; block < bind.size; block += block_size) {
-            *(bda_addrs++) = arena->BufferDeviceAddress() + bind.resourceOffset + block;
+    if (instance.IsBufferDeviceAddressSupported()) {
+        boost::container::small_vector<vk::BufferCopy, 8> copies;
+        const auto staging =
+            staging_pool.Request(resident_blocks * sizeof(vk::DeviceAddress), MemoryType::HostUncached);
+        auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
+        u64 offset = staging.offset;
+        for (const auto& piece : pieces) {
+            const auto& bind = bind_piece(piece);
+            for (u32 block = 0; block < bind.size; block += block_size) {
+                *(bda_addrs++) = arena->BufferDeviceAddress() + bind.resourceOffset + block;
+            }
+            const u64 copy_size = (piece.end - piece.start) * sizeof(vk::DeviceAddress);
+            copies.emplace_back(offset, piece.start * sizeof(vk::DeviceAddress), copy_size);
+            offset += copy_size;
         }
-        const u64 copy_size = (backing.end - backing.start) * sizeof(vk::DeviceAddress);
-        copies.emplace_back(offset, backing.start * sizeof(vk::DeviceAddress), copy_size);
-        offset += copy_size;
+        staging.Flush();
+        runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), copies);
+    } else {
+        // The resident backing and sparse binds are still tracked for ordinary descriptor-backed
+        // buffers. DMA shaders that require physical storage buffer addresses remain unsupported.
+        for (const auto& piece : pieces) {
+            (void)bind_piece(piece);
+        }
     }
-
-    staging.Flush();
-    runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), copies);
 }
 
 bool BufferCache::AllocateArenaMemory(u64 bytes, vk::DeviceMemory& memory, u8*& mapped,
