@@ -36,6 +36,7 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_depth_stencil_state.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/amdgpu/gow3_phase0.h"
@@ -3815,14 +3816,16 @@ static bool FullBarriersEnabled() {
     }();
     return enabled;
 }
-static void RecordFullBarrier(vk::CommandBuffer cmdbuf) {
+static void RecordFullBarrier(vk::CommandBuffer cmdbuf, u32 api_version) {
     const vk::MemoryBarrier2 barrier = {
         .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
         .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite | vk::AccessFlagBits2::eMemoryRead,
         .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
         .dstAccessMask = vk::AccessFlagBits2::eMemoryWrite | vk::AccessFlagBits2::eMemoryRead,
     };
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmdbuf,
+                        vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
+                        api_version);
 }
 
 // gow3 24 Oct 2026 diagnostics (GOW3_TRACE_DISPATCH=<hex>,...): the last 64 dispatches of these
@@ -4197,9 +4200,10 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
         grid_variant >= 0 ? VolumetricLight::GridPipeline(instance.GetDevice(),
                                                           pipeline->GetLayout(), grid_variant)
                           : vk::Pipeline{};
+    const u32 api_version = instance.ApiVersion();
     scheduler.Record([=](vk::CommandBuffer cmdbuf) {
         if (full_barrier) {
-            RecordFullBarrier(cmdbuf);
+            RecordFullBarrier(cmdbuf, api_version);
         }
         if (!bound) {
             cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, handle);
@@ -4212,13 +4216,15 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
                 .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
                 .dstAccessMask = vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
             };
-            cmdbuf.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1,
-                                                       .pMemoryBarriers = &after_lines});
+            CmdPipelineBarrier2(cmdbuf,
+                                vk::DependencyInfo{.memoryBarrierCount = 1,
+                                                   .pMemoryBarriers = &after_lines},
+                                api_version);
             cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, grid);
             cmdbuf.dispatch(VolumetricLight::GridGroups, VolumetricLight::GridGroups, 1);
         }
         if (full_barrier) {
-            RecordFullBarrier(cmdbuf);
+            RecordFullBarrier(cmdbuf, api_version);
         }
     });
     // After the grid, the next dispatch binds its own pipeline again.
