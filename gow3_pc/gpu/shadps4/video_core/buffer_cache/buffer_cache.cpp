@@ -540,7 +540,11 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
         .pCreateInfo = &probe_ci,
     };
     const auto device = instance.GetDevice();
-    const auto reqs = device.getBufferMemoryRequirements(req_info).memoryRequirements;
+    const auto reqs =
+        (instance.ApiVersion() >= VK_API_VERSION_1_3
+             ? device.getBufferMemoryRequirements(req_info)
+             : device.getBufferMemoryRequirementsKHR(req_info))
+            .memoryRequirements;
     block_size = Common::AlignUp(std::max<u64>(reqs.alignment, MIN_BLOCK_SIZE), reqs.alignment);
     ASSERT_MSG(std::popcount(block_size) == 1, "Sparse block size {} is not a power of 2",
                block_size);
