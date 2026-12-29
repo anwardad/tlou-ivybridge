@@ -504,10 +504,10 @@ Frame* Presenter::PrepareLastFrame() {
                                 .image = frame->image,
                                 .subresourceRange{frame_subresources}};
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
@@ -749,10 +749,10 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             std::filesystem::remove(request);
         }
     }
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
     VideoCore::ImageViewInfo view_info{};
     view_info.format = GetFrameViewFormat(attribute.attrib.pixel_format);
@@ -783,7 +783,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             .image = display.image,
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, instance.ApiVersion());
     } else {
         auto& image = texture_cache.GetImage(image_id);
         if (frame_dump) {
@@ -830,7 +830,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                                       .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
                                       .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
                                       .dstAccessMask = vk::AccessFlagBits2::eTransferRead};
-        cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &done});
+        CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1, .pMemoryBarriers = &done}, instance.ApiVersion());
         DumpRaw(instance, draw_scheduler, cmdbuf, frame->image, vk::ImageLayout::eGeneral,
                 frame->width, frame->height, "output", frame_dump_index, 4,
                 vk::ImageAspectFlagBits::eColor, 1, 1, 0, 0,
@@ -1049,18 +1049,18 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
         .pColorAttachments = &attachment,
     };
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &pre_barrier,
-    });
+    }, instance.ApiVersion());
 
-    cmdbuf.beginRendering(rendering_info);
-    cmdbuf.endRendering();
+    CmdBeginRendering(cmdbuf, rendering_info, instance.ApiVersion());
+    CmdEndRendering(cmdbuf, instance.ApiVersion());
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &post_barrier,
-    });
+    }, instance.ApiVersion());
 
     // Flush frame creation commands.
     frame->ready_semaphore = scheduler.GetWorkSemaphore()->Handle();
