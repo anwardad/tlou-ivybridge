@@ -659,8 +659,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                                                          arena_memory_type_index, arena_host_mapped);
     }
 
+    const bool supports_bda = instance.IsBufferDeviceAddressSupported();
     const u64 bda_pagetable_size =
-        (blocks_per_arena_page * num_arena_pages) * sizeof(vk::DeviceAddress);
+        supports_bda ? (blocks_per_arena_page * num_arena_pages) * sizeof(vk::DeviceAddress)
+                     : 4_KB;
+    if (!supports_bda) {
+        std::printf("GPU: bufferDeviceAddress unavailable; DMA shaders using physical storage "
+                    "buffer pointers are not supported on this device\n");
+    }
     fault_manager = std::make_unique<FaultManager>(instance, scheduler, *this, block_shift,
                                                    blocks_per_arena_page * num_arena_pages);
     // gow3 15 Nov 2026: sparse in the low video memory mode (see sparse_pagetable in
@@ -669,7 +675,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     {
         const char* env = std::getenv("GOW3_SPARSE_PAGETABLE");
         const bool wanted = env ? env[0] == '1' : Vulkan::LowVram::Enabled();
-        sparse_pagetable = wanted && instance.IsResidencyNonResidentStrict();
+        sparse_pagetable = supports_bda && wanted && instance.IsResidencyNonResidentStrict();
         if (wanted && !sparse_pagetable) {
             std::printf("GPU: BDA page table stays a plain buffer (unbound sparse memory does not "
                         "read 0 on this driver)\n");
