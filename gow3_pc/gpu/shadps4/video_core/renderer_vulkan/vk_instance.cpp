@@ -181,7 +181,7 @@ std::unordered_map<vk::Format, vk::FormatProperties3> GetFormatProperties(
     for (const auto& format_info : LiverpoolToVK::DepthFormats()) {
         const auto format = format_info.vk_format;
         if (!format_properties.contains(format)) {
-            format_properties.emplace(format, GetFormatProperties(physical, format));
+            format_properties.emplace(format, GetFormatProperties(physical, format, supports_format_feature_flags2));
         }
     }
     // Other miscellaneous formats, e.g. for color buffers, swizzles, or compatibility
@@ -193,7 +193,7 @@ std::unordered_map<vk::Format, vk::FormatProperties3> GetFormatProperties(
     };
     for (const auto& format : misc_formats) {
         if (!format_properties.contains(format)) {
-            format_properties.emplace(format, GetFormatProperties(physical, format));
+            format_properties.emplace(format, GetFormatProperties(physical, format, supports_format_feature_flags2));
         }
     }
     return format_properties;
