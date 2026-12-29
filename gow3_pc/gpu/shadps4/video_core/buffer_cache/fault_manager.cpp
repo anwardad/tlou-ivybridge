@@ -22,7 +22,8 @@ static constexpr size_t PageFaultAreaSize = MaxPageFaults * sizeof(u64);
 
 FaultManager::FaultManager(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler_,
                            BufferCache& buffer_cache_, u32 sparse_pagebits, u64 sparse_num_pages_)
-    : scheduler{scheduler_}, buffer_cache{buffer_cache_}, sparse_pagesize{1ULL << sparse_pagebits},
+    : scheduler{scheduler_}, api_version{instance.ApiVersion()}, buffer_cache{buffer_cache_},
+      sparse_pagesize{1ULL << sparse_pagebits},
       sparse_num_pages{sparse_num_pages_}, fault_buffer_size{sparse_num_pages_ / 8},
       fault_buffer{instance, 0, fault_buffer_size, MemoryType::DeviceLocal},
       download_buffer{instance, 0, MaxPendingFaults * PageFaultAreaSize, MemoryType::HostCached} {
@@ -161,16 +162,16 @@ void FaultManager::ProcessFaultBuffer() {
             .offset = 0,
             .size = fault_buffer_size,
         };
-        cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
             .bufferMemoryBarrierCount = 1,
             .pBufferMemoryBarriers = &clear_barrier,
-        });
+        }, api_version);
     }
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .dependencyFlags = vk::DependencyFlagBits::eByRegion,
         .bufferMemoryBarrierCount = 1,
         .pBufferMemoryBarriers = &pre_barrier,
-    });
+    }, api_version);
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, *fault_process_pipeline);
     cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, *fault_process_pipeline_layout, 0,
                                 writes);
@@ -179,11 +180,11 @@ void FaultManager::ProcessFaultBuffer() {
     const u32 num_workgroups = Common::DivCeil(num_threads, 64u);
     cmdbuf.dispatch(num_workgroups, 1, 1);
 
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+    CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
         .dependencyFlags = vk::DependencyFlagBits::eByRegion,
         .bufferMemoryBarrierCount = 1,
         .pBufferMemoryBarriers = &post_barrier,
-    });
+    }, api_version);
 
     scheduler.DeferOperation([this, mapped, area = current_area] {
         fault_ranges.Clear();
