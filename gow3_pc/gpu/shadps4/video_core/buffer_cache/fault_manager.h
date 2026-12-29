@@ -25,6 +25,7 @@ public:
 
 private:
     Vulkan::Scheduler& scheduler;
+    u32 api_version;
     BufferCache& buffer_cache;
     RangeSet fault_ranges;
     u64 sparse_pagesize;
