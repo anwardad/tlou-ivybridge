@@ -11,6 +11,7 @@
 #include "shader_recompiler/runtime_info.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 
 namespace Vulkan {
 
@@ -59,6 +60,10 @@ ObjectMotion::ObjectMotion(const Instance& instance_, Scheduler& scheduler_)
         return;
     }
     const auto& features = instance.GetPhysicalDevice().getFeatures();
+    if (!instance.IsBufferDeviceAddressSupported()) {
+        std::printf("Object motion: bufferDeviceAddress unsupported, using camera motion only\n");
+        return;
+    }
     if (!features.vertexPipelineStoresAndAtomics) {
         std::printf("Object motion: vertexPipelineStoresAndAtomics unsupported, off\n");
         return;
@@ -126,14 +131,14 @@ void ObjectMotion::OnFrameStart() {
     scheduler.EndRendering();
     // Last frame's stores must be visible to this frame's loads. Also finish old reads
     // before the ping-pong half they reference is reused for writes.
-    scheduler.Record([](vk::CommandBuffer cmd) {
+    scheduler.Record([api_version = instance.ApiVersion()](vk::CommandBuffer cmd) {
         const vk::MemoryBarrier2 barrier{
             .srcStageMask = vk::PipelineStageFlagBits2::eVertexShader,
             .srcAccessMask = vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
             .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
             .dstAccessMask = vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
         };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
+        CmdPipelineBarrier2(cmd, {.memoryBarrierCount = 1, .pMemoryBarriers = &barrier}, api_version);
     });
 }
 
@@ -219,8 +224,8 @@ void ObjectMotion::Attach(RenderState& state, u32 width, u32 height) {
         };
         // Recorded in order on the recording thread: CommandBuffer() here switched the rest of
         // the submission (most of the G-buffer) to direct recording on the GPU thread.
-        scheduler.Record([barrier](vk::CommandBuffer cmd) {
-            cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+        scheduler.Record([barrier, api_version = instance.ApiVersion()](vk::CommandBuffer cmd) {
+            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, api_version);
         });
         image_layout = vk::ImageLayout::eColorAttachmentOptimal;
         attachment.is_clear = !written;
@@ -246,7 +251,7 @@ vk::ImageView ObjectMotion::PrepareRead(vk::CommandBuffer cmdbuf, u32 width, u32
         .image = vk::Image(image),
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
     };
-    cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
     image_layout = vk::ImageLayout::eGeneral;
     return *view;
 }
