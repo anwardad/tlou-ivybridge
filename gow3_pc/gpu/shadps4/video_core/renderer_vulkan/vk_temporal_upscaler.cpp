@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/motion_history.h"
 #include "video_core/renderer_vulkan/vk_scene_resolution.h"
@@ -119,7 +120,7 @@ void DumpImages(const Instance& instance, Scheduler& scheduler, vk::CommandBuffe
         .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
         .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
     };
-    cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before});
+    CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1, .pMemoryBarriers = &before}, instance.ApiVersion());
     for (const auto& image : images) {
         const VkDeviceSize size = VkDeviceSize(image.width) * image.height * image.bytes_per_pixel;
         const VkBufferCreateInfo buffer_ci{
@@ -165,7 +166,7 @@ void DumpImages(const Instance& instance, Scheduler& scheduler, vk::CommandBuffe
         .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
         .dstAccessMask = vk::AccessFlagBits2::eNone,
     };
-    cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after});
+    CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1, .pMemoryBarriers = &after}, instance.ApiVersion());
     std::printf("Dump: frame %d -> %s\n", frame, dir.c_str());
 }
 
@@ -762,7 +763,7 @@ void TemporalUpscaler::RecordTaa(vk::CommandBuffer cmdbuf, vk::ImageView color,
         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead |
                          vk::AccessFlagBits2::eShaderStorageWrite,
     };
-    cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1,.pMemoryBarriers = &inputs});
+    CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1,.pMemoryBarriers = &inputs}, instance.ApiVersion());
     // Histories alternate between reads and writes. Queue ordering plus this dependency
     // protects both the previous write and a reused destination's previous read.
     std::array<vk::ImageMemoryBarrier2, 2> barriers{};
@@ -778,8 +779,8 @@ void TemporalUpscaler::RecordTaa(vk::CommandBuffer cmdbuf, vk::ImageView color,
             .image = vk::Image(taa_history[i]),
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}};
     }
-    cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = u32(barriers.size()),
-                             .pImageMemoryBarriers = barriers.data()});
+    CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = u32(barriers.size()),
+                             .pImageMemoryBarriers = barriers.data()}, instance.ApiVersion());
     const std::array<vk::ImageView, 7> views{
         color, depth, *motion_view, *taa_history_views[1 - taa_next],
         *output_view, *taa_history_views[taa_next], *opaque_view};
@@ -829,7 +830,7 @@ void TemporalUpscaler::RecordTaa(vk::CommandBuffer cmdbuf, vk::ImageView color,
             .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
             .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
                              vk::AccessFlagBits2::eShaderStorageWrite};
-        cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &resolved});
+        CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1, .pMemoryBarriers = &resolved}, instance.ApiVersion());
         const std::array<vk::DescriptorImageInfo, 2> sharpen_infos{{
             {.imageView = *taa_history_views[taa_next], .imageLayout = vk::ImageLayout::eGeneral},
             {.imageView = *output_view, .imageLayout = vk::ImageLayout::eGeneral}}};
@@ -897,7 +898,7 @@ void TemporalUpscaler::ExtraSharpen(vk::CommandBuffer cmdbuf, vk::Image target, 
             .dstStageMask = dst, .dstAccessMask = dst_access,
             .oldLayout = old_layout, .newLayout = vk::ImageLayout::eGeneral,
             .image = image, .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}};
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
     };
     constexpr auto all = vk::PipelineStageFlagBits2::eAllCommands;
     constexpr auto rw = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite;
@@ -983,7 +984,7 @@ void TemporalUpscaler::OnBlendedSceneDraw() {
         .extent = {w, h, 1},
     };
     // On the recording thread: direct recording here would move the rest of the scene there.
-    scheduler.Record([opaque, source, source_layout, region](vk::CommandBuffer cmdbuf) {
+    scheduler.Record([opaque, source, source_layout, region, api_version = instance.ApiVersion()](vk::CommandBuffer cmdbuf) {
         const auto to_general = [&](vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
                                     vk::ImageLayout old_layout, vk::PipelineStageFlags2 dst_stage,
                                     vk::AccessFlags2 dst_access) {
@@ -997,7 +998,7 @@ void TemporalUpscaler::OnBlendedSceneDraw() {
                 .image = opaque,
                 .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
             };
-            cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+            CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, api_version);
         };
         // The previous frame's mask pass read it: wait for that before overwriting.
         to_general(vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone,
@@ -1071,7 +1072,7 @@ bool TemporalUpscaler::RecordReactive(vk::ImageView color_view) {
             .image = reactive,
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_write});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_write}, instance.ApiVersion());
         const vk::DescriptorImageInfo opaque_info{.imageView = opaque,
                                                   .imageLayout = vk::ImageLayout::eGeneral};
         const vk::DescriptorImageInfo scene_info{.imageView = color_view,
@@ -1108,7 +1109,7 @@ bool TemporalUpscaler::RecordReactive(vk::ImageView color_view) {
             .image = reactive,
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, instance.ApiVersion());
     });
     return true;
 }
@@ -1176,7 +1177,7 @@ void TemporalUpscaler::Run() {
             .image = image,
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
     };
     const auto all = vk::PipelineStageFlagBits2::eAllCommands;
     const auto rw = vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite;
@@ -1583,14 +1584,14 @@ void TemporalUpscaler::PrepareUiDepth(VideoCore::ImageId depth_id) {
         .newLayout = vk::ImageLayout::eTransferDstOptimal,
         .image = vk::Image(ui_depth_image), .subresourceRange = range,
     };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
     cmd.clearDepthStencilImage(vk::Image(ui_depth_image), vk::ImageLayout::eTransferDstOptimal,
                                {.depth = 1.0f, .stencil = 0}, range);
     if (copy) {
         barrier.srcStageMask = vk::PipelineStageFlagBits2::eTransfer;
         barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
         barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+        CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
         const auto& source = texture_cache.GetImage(depth_id);
         const vk::ImageBlit region{
             .srcSubresource = {vk::ImageAspectFlagBits::eDepth, 0, 0, 1},
@@ -1614,7 +1615,7 @@ void TemporalUpscaler::PrepareUiDepth(VideoCore::ImageId depth_id) {
                             vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
     barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
     barrier.newLayout = vk::ImageLayout::eGeneral;
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
 }
 
 void TemporalUpscaler::RunUiOnly(VideoCore::ImageId color_id, VideoCore::ImageId depth_id) {
@@ -1658,7 +1659,7 @@ void TemporalUpscaler::RunUiOnly(VideoCore::ImageId color_id, VideoCore::ImageId
         .image = vk::Image(ui_image),
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
     };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
     const vk::ImageBlit region{
         .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .srcOffsets = std::array{vk::Offset3D{0, 0, 0},
@@ -1677,7 +1678,7 @@ void TemporalUpscaler::RunUiOnly(VideoCore::ImageId color_id, VideoCore::ImageId
                             vk::AccessFlagBits2::eColorAttachmentWrite;
     barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
     barrier.newLayout = vk::ImageLayout::eGeneral;
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, instance.ApiVersion());
     reset = true; // returning to 3D must not reuse history from before a menu/loading screen
     done_this_frame = ui_phase = true;
     ui_color = color_id;
@@ -1760,7 +1761,7 @@ void TemporalUpscaler::RunScaled() {
             .image = image,
             .subresourceRange = {aspect, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
     };
     const auto all = vk::PipelineStageFlagBits2::eAllCommands;
     const auto color_access = vk::AccessFlagBits2::eColorAttachmentRead |
@@ -2056,8 +2057,8 @@ bool TemporalUpscaler::RedirectColor(VideoCore::ImageId color,
         .image = vk::Image(display.image),
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
     };
-    scheduler.Record([b](vk::CommandBuffer cmd) {
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+    scheduler.Record([b, api_version = instance.ApiVersion()](vk::CommandBuffer cmd) {
+        CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, api_version);
     });
     display.valid = true;
     target = {Mirror(vk::Image(display.image), display.views, view_info.format, {}),
@@ -2161,8 +2162,8 @@ void TemporalUpscaler::UpscaleToUi(VideoCore::ImageId source) {
                 },
                 to_dst,
             };
-            cmd.pipelineBarrier2({.imageMemoryBarrierCount = u32(to_copy.size()),
-                                  .pImageMemoryBarriers = to_copy.data()});
+            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = u32(to_copy.size()),
+                                  .pImageMemoryBarriers = to_copy.data()}, instance.ApiVersion());
             const vk::ImageBlit same{
                 .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
                 .srcOffsets = std::array{vk::Offset3D{0, 0, 0},
@@ -2174,7 +2175,7 @@ void TemporalUpscaler::UpscaleToUi(VideoCore::ImageId source) {
             cmd.blitImage(fsr1_pass.LastOutput(), vk::ImageLayout::eTransferSrcOptimal,
                           vk::Image(ui_image), vk::ImageLayout::eGeneral, same, vk::Filter::eNearest);
         } else {
-            cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_dst});
+            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_dst}, instance.ApiVersion());
             const vk::ImageBlit stretch{
                 .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
                 .srcOffsets = std::array{vk::Offset3D{0, 0, 0}, vk::Offset3D{s32(w), s32(h), 1}},
@@ -2273,8 +2274,8 @@ bool TemporalUpscaler::CopyUiToDisplay(VAddr address, vk::Format format) {
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         },
     };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = u32(before.size()),
-                          .pImageMemoryBarriers = before.data()});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = u32(before.size()),
+                          .pImageMemoryBarriers = before.data()}, instance.ApiVersion());
     const vk::ImageCopy copy{
         .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
@@ -2293,7 +2294,7 @@ bool TemporalUpscaler::CopyUiToDisplay(VAddr address, vk::Format format) {
         .image = vk::Image(display.image),
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
     };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &after});
+    CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &after}, instance.ApiVersion());
     display.valid = true;
     composite_done = true;
     return true;
@@ -2340,7 +2341,7 @@ bool TemporalUpscaler::RedirectSampled(VideoCore::ImageId image,
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
         scheduler.Record([b](vk::CommandBuffer cmd) {
-            cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+            CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
         });
     }
     view = Mirror(vk::Image(ui_image), ui_views, info.format, info.mapping);
@@ -2542,7 +2543,7 @@ bool TemporalUpscaler::RecordStencilResponsive(vk::CommandBuffer cmdbuf,
             .image = vk::Image(reactive_image),
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
-        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b});
+        CmdPipelineBarrier2(cmdbuf, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}, instance.ApiVersion());
     };
     // The previous frame's XeSS read it; this frame rewrites every pixel.
     mask_barrier(vk::ImageLayout::eUndefined, all, vk::AccessFlagBits2::eNone,
