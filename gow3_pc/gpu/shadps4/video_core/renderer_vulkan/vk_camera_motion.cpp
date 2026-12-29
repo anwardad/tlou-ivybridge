@@ -18,6 +18,7 @@
 #include "video_core/renderer_vulkan/vk_object_motion.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/texture_cache/texture_cache.h"
 
@@ -565,7 +566,8 @@ void CameraMotion::Overlay(VideoCore::ImageId frame) {
         .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .dstAccessMask = vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite,
     };
-    cmdbuf.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &frame_barrier});
+    CmdPipelineBarrier2(cmdbuf, {.memoryBarrierCount = 1, .pMemoryBarriers = &frame_barrier},
+                        instance.ApiVersion());
     cmdbuf.dispatch((color.info.size.width + 7) / 8, (color.info.size.height + 7) / 8, 1);
 
     scheduler.DeferOperation([device, depth_view, color_view] {
