@@ -14,7 +14,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [linux-package-test]
+    branches: [linux-package-test, ivybridge-compat]
   workflow_dispatch:
     inputs:
       tag:
@@ -35,13 +35,17 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
       ASSET: dist/TLOU-Remastered-linux.zip
+      GOW3_MARCH: ${{ github.ref_name == 'ivybridge-compat' && 'ivybridge' || '' }}
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_COMPRESS: 'true'
+      CCACHE_MAXSIZE: 5G
     steps:
       - name: Build tools and libraries (README, Building > Linux)
         run: |
           # No ffmpeg package: the package ships a small FFmpeg of its own (tools/build_ffmpeg_min.sh).
           pacman -Syu --noconfirm --needed git cmake ninja pkgconf python zip unzip github-cli patchelf nasm \
             vulkan-headers vulkan-icd-loader \
-            sdl3 fmt boost robin-map xxhash libx11 zydis glslang
+            sdl3 fmt boost robin-map xxhash libx11 zydis glslang ccache
           # Arch has no package of the Vulkan Memory Allocator: its single header, at a release tag.
           mkdir -p /usr/local/include/vma
           curl -fsSL --retry 3 -o /usr/local/include/vma/vk_mem_alloc.h \
@@ -53,6 +57,14 @@ jobs:
           ref: ${{ env.TAG }}
           submodules: recursive
           fetch-depth: 1
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/ccache
+          key: ${{ runner.os }}-ccache-ivybridge-${{ hashFiles('gow3_pc/gpu/CMakeLists.txt', 'gow3_pc/gpu/shadps4/**') }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ivybridge-
 
       - name: Build a small FFmpeg to ship
         run: |
@@ -70,6 +82,8 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # The GPU library compiles by absolute path: keep the runner's path out of the asserts.
           export CFLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=." CXXFLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=."
+          ccache -M 5G || true
+          echo "Target CPU: ${GOW3_MARCH:-generic}; ccache: $(ccache --version | head -1)"
           bash gow3_pc/build.sh
           ls -la gow3_pc/out/gow3-probe
 
