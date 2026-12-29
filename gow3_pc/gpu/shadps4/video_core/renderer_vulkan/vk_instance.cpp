@@ -1036,15 +1036,6 @@ bool Instance::CreateDevice() {
             .bufferDeviceAddress = vk12_features.bufferDeviceAddress,
             .shaderOutputLayer = vk12_features.shaderOutputLayer,
         },
-        vk::PhysicalDeviceVulkan13Features{
-            .robustImageAccess = vk13_features.robustImageAccess,
-            .shaderDemoteToHelperInvocation = vk13_features.shaderDemoteToHelperInvocation,
-            .subgroupSizeControl = vk13_features.subgroupSizeControl,
-            .synchronization2 = vk13_features.synchronization2,
-            .dynamicRendering = vk13_features.dynamicRendering,
-            .shaderIntegerDotProduct = vk13_features.shaderIntegerDotProduct,
-            .maintenance4 = vk13_features.maintenance4,
-        },
         // Extensions
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
@@ -1150,6 +1141,37 @@ bool Instance::CreateDevice() {
             .presentModeFifoLatestReady = true,
         },
     };
+
+    // Insert the promoted Vulkan 1.3 feature node only on 1.3 devices. Vulkan 1.2
+    // implementations use the corresponding KHR structures in the device-create chain.
+    vk::PhysicalDeviceVulkan13Features vulkan13_device_features{
+        .robustImageAccess = vk13_features.robustImageAccess,
+        .shaderDemoteToHelperInvocation = vk13_features.shaderDemoteToHelperInvocation,
+        .subgroupSizeControl = vk13_features.subgroupSizeControl,
+        .synchronization2 = vk13_features.synchronization2,
+        .dynamicRendering = vk13_features.dynamicRendering,
+        .shaderIntegerDotProduct = vk13_features.shaderIntegerDotProduct,
+        .maintenance4 = vk13_features.maintenance4,
+    };
+    vk::PhysicalDeviceDynamicRenderingFeaturesKHR dynamic_rendering_device_features{
+        .dynamicRendering = vk13_features.dynamicRendering,
+    };
+    vk::PhysicalDeviceSynchronization2FeaturesKHR synchronization2_device_features{
+        .synchronization2 = vk13_features.synchronization2,
+    };
+    vk::PhysicalDeviceMaintenance4FeaturesKHR maintenance4_device_features{
+        .maintenance4 = vk13_features.maintenance4,
+    };
+    void* next_device_feature = device_chain.get<vk::PhysicalDeviceFeatures2>().pNext;
+    if (properties.apiVersion >= VK_API_VERSION_1_3) {
+        vulkan13_device_features.pNext = next_device_feature;
+        device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &vulkan13_device_features;
+    } else {
+        maintenance4_device_features.pNext = next_device_feature;
+        synchronization2_device_features.pNext = &maintenance4_device_features;
+        dynamic_rendering_device_features.pNext = &synchronization2_device_features;
+        device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &dynamic_rendering_device_features;
+    }
 
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
