@@ -529,7 +529,9 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
         .flags =
             vk::BufferCreateFlagBits::eSparseBinding | vk::BufferCreateFlagBits::eSparseResidency,
         .size = arena_page_size,
-        .usage = ARENA_USAGE,
+        .usage = instance.IsBufferDeviceAddressSupported()
+                     ? ARENA_USAGE
+                     : ARENA_USAGE & ~vk::BufferUsageFlagBits::eShaderDeviceAddress,
         .sharingMode = families.empty() ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent,
         .queueFamilyIndexCount = static_cast<u32>(families.size()),
         .pQueueFamilyIndices = families.data(),
@@ -696,8 +698,9 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             instance, 0, bda_pagetable_size, MemoryType::DeviceLocal, "BDA Page Table Buffer");
         runtime.FillBuffer(bda_pagetable_buffer.get(), 0u, bda_pagetable_size, 0u);
     }
-    // Diagnostics: name the arena and guest address of a GPU fault address.
-    Vulkan::g_describe_gpu_address = [this](u64 gpu_address) {
+    // Diagnostics: the address-to-guest mapping exists only on BDA-capable devices.
+    if (instance.IsBufferDeviceAddressSupported()) {
+        Vulkan::g_describe_gpu_address = [this](u64 gpu_address) {
         for (const Buffer& arena : arenas) {
             const u64 base = arena.BufferDeviceAddress();
             if (gpu_address < base || gpu_address >= base + arena.SizeBytes()) {
@@ -723,7 +726,10 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
         describe("stream buffer", stream_buffer);
         describe("GDS buffer", gds_buffer);
         describe("BDA page table", *bda_pagetable_buffer);
-    };
+        };
+    } else {
+        Vulkan::g_describe_gpu_address = {};
+    }
 }
 
 BufferCache::~BufferCache() = default;
