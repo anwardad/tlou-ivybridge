@@ -146,22 +146,36 @@ std::vector<std::string> GetSupportedExtensions(vk::PhysicalDevice physical) {
     return supported_extensions;
 }
 
-vk::FormatProperties3 GetFormatProperties(vk::PhysicalDevice physical, vk::Format format) {
+vk::FormatProperties3 GetFormatProperties(vk::PhysicalDevice physical, vk::Format format,
+                                               bool supports_format_feature_flags2) {
     vk::FormatProperties3 properties3{};
-    vk::FormatProperties2 properties2 = {
-        .pNext = &properties3,
-    };
-    physical.getFormatProperties2(format, &properties2);
+    if (supports_format_feature_flags2) {
+        vk::FormatProperties2 properties2 = {
+            .pNext = &properties3,
+        };
+        physical.getFormatProperties2(format, &properties2);
+    } else {
+        // Vulkan 1.2 does not guarantee the promoted 64-bit format feature flags. Preserve
+        // every core 1.0 format bit using the legacy query when VK_KHR_format_feature_flags2
+        // is absent.
+        const vk::FormatProperties legacy = physical.getFormatProperties(format);
+        properties3.linearTilingFeatures = vk::FormatFeatureFlags2{
+            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.linearTilingFeatures))};
+        properties3.optimalTilingFeatures = vk::FormatFeatureFlags2{
+            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.optimalTilingFeatures))};
+        properties3.bufferFeatures = vk::FormatFeatureFlags2{
+            static_cast<VkFormatFeatureFlags2>(static_cast<VkFormatFeatureFlags>(legacy.bufferFeatures))};
+    }
     return properties3;
 }
 
 std::unordered_map<vk::Format, vk::FormatProperties3> GetFormatProperties(
-    vk::PhysicalDevice physical) {
+    vk::PhysicalDevice physical, bool supports_format_feature_flags2) {
     std::unordered_map<vk::Format, vk::FormatProperties3> format_properties;
     for (const auto& format_info : LiverpoolToVK::SurfaceFormats()) {
         const auto format = format_info.vk_format;
         if (!format_properties.contains(format)) {
-            format_properties.emplace(format, GetFormatProperties(physical, format));
+            format_properties.emplace(format, GetFormatProperties(physical, format, supports_format_feature_flags2));
         }
     }
     for (const auto& format_info : LiverpoolToVK::DepthFormats()) {
@@ -296,7 +310,12 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
     std::printf("GPU: using %s\n", physical_device.getProperties().deviceName.data());
 
     available_extensions = GetSupportedExtensions(physical_device);
-    format_properties = GetFormatProperties(physical_device);
+    properties = physical_device.getProperties();
+    const bool supports_format_feature_flags2 =
+        properties.apiVersion >= VK_API_VERSION_1_3 ||
+        std::find(available_extensions.begin(), available_extensions.end(),
+                  VK_KHR_FORMAT_FEATURE_FLAGS_2_EXTENSION_NAME) != available_extensions.end();
+    format_properties = GetFormatProperties(physical_device, supports_format_feature_flags2);
     memory_properties = physical_device.getMemoryProperties();
     CollectDeviceParameters();
     {
