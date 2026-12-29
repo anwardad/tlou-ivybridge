@@ -29,6 +29,7 @@
 #include "common/thread.h"
 #include "imgui/renderer/texture_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "gow3_threads.h"
 
@@ -122,11 +123,11 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
     };
 
     if (!recording_threaded) {
-        current_cmdbuf.beginRendering(rendering_info);
+        CmdBeginRendering(current_cmdbuf, rendering_info, instance.ApiVersion());
         return;
     }
     // The attachment infos live on this stack frame: the recorded closure keeps copies.
-    Record([info = rendering_info, color_attachments, depth_attachment,
+    Record([api_version = instance.ApiVersion(), info = rendering_info, color_attachments, depth_attachment,
             stencil_attachment](vk::CommandBuffer cmdbuf) mutable {
         info.pColorAttachments = color_attachments.data();
         if (info.pDepthAttachment) {
@@ -135,7 +136,7 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
         if (info.pStencilAttachment) {
             info.pStencilAttachment = &stencil_attachment;
         }
-        cmdbuf.beginRendering(info);
+        CmdBeginRendering(cmdbuf, info, api_version);
     });
 }
 
@@ -144,7 +145,7 @@ void Scheduler::EndRendering() {
         return;
     }
     is_rendering = false;
-    Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRendering(); });
+    Record([api_version = instance.ApiVersion()](vk::CommandBuffer cmdbuf) { CmdEndRendering(cmdbuf, api_version); });
 }
 
 u32 Scheduler::AcquireOcclusionSlot() {
@@ -980,8 +981,9 @@ vk::CommandBuffer Scheduler::AheadCommandBuffer(Lane at) {
             .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
             .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
         };
-        cmdbuf.pipelineBarrier2(
-            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &before});
+        CmdPipelineBarrier2(cmdbuf,
+                            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &before},
+                            instance.ApiVersion());
     }
     return cmdbuf;
 }
@@ -1004,8 +1006,9 @@ u32 Scheduler::TakeCommandBuffers(vk::CommandBuffer main, std::array<vk::Command
             .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite |
                              vk::AccessFlagBits2::eHostRead,
         };
-        out[count - 1].pipelineBarrier2(
-            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &after});
+        CmdPipelineBarrier2(out[count - 1],
+                            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &after},
+                            instance.ApiVersion());
         for (u32 i = 0; i < count; ++i) {
             Check(out[i].end());
         }
