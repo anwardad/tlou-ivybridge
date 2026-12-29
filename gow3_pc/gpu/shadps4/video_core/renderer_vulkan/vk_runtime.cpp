@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/vk_scene_resolution.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/texture_cache/blit_helper.h"
 #include "video_core/texture_cache/image.h"
 
@@ -639,7 +640,7 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
 
     scheduler.Record([src_image = src->GetImage(), dst_image = dst->GetImage(),
                       handle = buffer->Handle(), download_copies,
-                      upload_copies](vk::CommandBuffer cmdbuf) {
+                      upload_copies, api_version = instance.ApiVersion()](vk::CommandBuffer cmdbuf) {
         cmdbuf.copyImageToBuffer(src_image, vk::ImageLayout::eTransferSrcOptimal, handle,
                                  download_copies);
         const vk::MemoryBarrier2 post_copy_barrier = {
@@ -648,11 +649,11 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
             .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
             .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
         };
-        cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
             .dependencyFlags = vk::DependencyFlagBits::eByRegion,
             .memoryBarrierCount = 1u,
             .pMemoryBarriers = &post_copy_barrier,
-        });
+        }, api_version);
         cmdbuf.copyBufferToImage(handle, dst_image, vk::ImageLayout::eTransferDstOptimal,
                                  upload_copies);
     });
@@ -918,7 +919,7 @@ void Runtime::CopyStencilToColor(VideoCore::Image* src, VideoCore::Image* dst) {
 
     scheduler.Record([src_image = src->GetImage(), dst_image = dst->GetImage(),
                       handle = staging.buffer->Handle(), download,
-                      upload](vk::CommandBuffer cmdbuf) {
+                      upload, api_version = instance.ApiVersion()](vk::CommandBuffer cmdbuf) {
         cmdbuf.copyImageToBuffer(src_image, vk::ImageLayout::eTransferSrcOptimal, handle, download);
         const vk::MemoryBarrier2 post_copy_barrier = {
             .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -926,10 +927,10 @@ void Runtime::CopyStencilToColor(VideoCore::Image* src, VideoCore::Image* dst) {
             .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
             .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
         };
-        cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+        CmdPipelineBarrier2(cmdbuf, vk::DependencyInfo{
             .memoryBarrierCount = 1u,
             .pMemoryBarriers = &post_copy_barrier,
-        });
+        }, api_version);
         cmdbuf.copyBufferToImage(handle, dst_image, vk::ImageLayout::eTransferDstOptimal, upload);
     });
 
@@ -1564,9 +1565,9 @@ void Runtime::FlushBarriers() {
             lane.barrier.dstStageMask = vk::PipelineStageFlagBits2::eAllCommands;
             lane.barrier.dstAccessMask =
                 vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite;
-            scheduler.Record([barrier = lane.barrier](vk::CommandBuffer cmdbuf) {
-                cmdbuf.pipelineBarrier2(
-                    vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
+            scheduler.Record([barrier = lane.barrier, api_version = instance.ApiVersion()](vk::CommandBuffer cmdbuf) {
+                CmdPipelineBarrier2(cmdbuf, 
+                    vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &barrier}, api_version);
             });
         }
         lane.tracker.Clear();
@@ -1594,7 +1595,7 @@ void Runtime::FlushBarriers() {
 
     scheduler.EndRendering();
     scheduler.Record([memory = memory_barrier, has_memory = dep_info.memoryBarrierCount != 0,
-                      images = scheduler.RecordData(std::span<const vk::ImageMemoryBarrier2>(
+                      api_version = instance.ApiVersion(), images = scheduler.RecordData(std::span<const vk::ImageMemoryBarrier2>(
                           image_barriers.data(), image_barriers.size()))](vk::CommandBuffer cmdbuf) {
         const vk::DependencyInfo info = {
             .memoryBarrierCount = has_memory ? 1U : 0U,
@@ -1602,7 +1603,7 @@ void Runtime::FlushBarriers() {
             .imageMemoryBarrierCount = static_cast<u32>(images.size()),
             .pImageMemoryBarriers = images.data(),
         };
-        cmdbuf.pipelineBarrier2(info);
+        CmdPipelineBarrier2(cmdbuf, info, api_version);
     });
 
     memory_barrier.srcStageMask = vk::PipelineStageFlagBits2::eNone;
