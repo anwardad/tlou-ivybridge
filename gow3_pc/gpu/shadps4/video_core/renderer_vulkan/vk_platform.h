@@ -20,6 +20,34 @@ namespace Vulkan {
 
 constexpr u32 TargetVulkanApiVersion = VK_API_VERSION_1_2;
 
+// Vulkan 1.3 promoted these commands from KHR extensions. Keep the dispatch choice
+// explicit so the same renderer can run on Vulkan 1.2 implementations.
+inline void CmdBeginRendering(vk::CommandBuffer command_buffer, const vk::RenderingInfo& info,
+                              u32 api_version) {
+    if (api_version >= VK_API_VERSION_1_3) {
+        command_buffer.beginRendering(info);
+    } else {
+        command_buffer.beginRenderingKHR(info);
+    }
+}
+
+inline void CmdEndRendering(vk::CommandBuffer command_buffer, u32 api_version) {
+    if (api_version >= VK_API_VERSION_1_3) {
+        command_buffer.endRendering();
+    } else {
+        command_buffer.endRenderingKHR();
+    }
+}
+
+inline void CmdPipelineBarrier2(vk::CommandBuffer command_buffer,
+                                const vk::DependencyInfo& dependency_info, u32 api_version) {
+    if (api_version >= VK_API_VERSION_1_3) {
+        command_buffer.pipelineBarrier2(dependency_info);
+    } else {
+        command_buffer.pipelineBarrier2KHR(dependency_info);
+    }
+}
+
 vk::SurfaceKHR CreateSurface(vk::Instance instance, const Frontend::WindowSDL& emu_window);
 
 vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool enable_validation,
