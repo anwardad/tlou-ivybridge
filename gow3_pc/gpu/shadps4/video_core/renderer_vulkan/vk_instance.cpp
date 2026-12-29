@@ -476,7 +476,7 @@ bool Instance::CreateDevice() {
 
     // Vulkan 1.3 promoted these properties to core. On a 1.2 device, query the
     // VK_KHR_maintenance4 equivalent instead; never put Vulkan13Properties in a 1.2 pNext chain.
-    vk13_props = {};
+    vk13_props = vk::PhysicalDeviceVulkan13Properties{};
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
         const auto core_properties = physical_device.getProperties2<
             vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan13Properties>();
@@ -493,7 +493,7 @@ bool Instance::CreateDevice() {
 
     // Query promoted 1.3 features through the core structure only on 1.3 devices.
     // Vulkan 1.2 uses the extension feature structures for the capabilities it exposes.
-    vk13_features = {};
+    vk13_features = vk::PhysicalDeviceVulkan13Features{};
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
         const auto core_features = physical_device.getFeatures2<
             vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan13Features>();
