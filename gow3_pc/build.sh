@@ -90,7 +90,8 @@ if command -v ccache >/dev/null 2>&1; then
     ccache_args=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
 cmake -S gpu -B out/gpu -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_PGO="$pgo" \
-    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_MARCH="${GOW3_MARCH:-}" -DGOW3_PGO_DIR="$PWD/pgo" \n    -DGOW3_PORTABLE="${GOW3_PORTABLE:-OFF}" "${ccache_args[@]}" >/dev/null
+    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_MARCH="${GOW3_MARCH:-}" -DGOW3_PGO_DIR="$PWD/pgo" \
+    -DGOW3_PORTABLE="${GOW3_PORTABLE:-OFF}" "${ccache_args[@]}" >/dev/null
 echo "GPU library: PGO $pgo, LTO ${GOW3_LTO:-ON}, MARCH ${GOW3_MARCH:-generic}"
 # A failed GPU build must stop here: an older libgow3gpu.so would otherwise be used silently.
 if ! ninja -C out/gpu gow3gpu > out/gpu-build.log 2>&1; then
