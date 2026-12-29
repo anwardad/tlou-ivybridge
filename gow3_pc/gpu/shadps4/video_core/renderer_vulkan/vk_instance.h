@@ -172,6 +172,11 @@ public:
         return features.depthBounds;
     }
 
+    /// Returns true if buffer device addresses are supported by the physical device.
+    bool IsBufferDeviceAddressSupported() const {
+        return vk12_features.bufferDeviceAddress;
+    }
+
     /// Returns true if 16-bit floats are supported in shaders
     bool IsShaderFloat16Supported() const {
         return vk12_features.shaderFloat16;
