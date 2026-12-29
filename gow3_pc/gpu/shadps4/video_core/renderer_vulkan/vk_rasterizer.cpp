@@ -4325,14 +4325,15 @@ void Rasterizer::DispatchIndirectRecord(const ComputePipeline* pipeline, VAddr a
     }
     PeekBoneBindings();
     const bool full_barrier = FullBarriersEnabled();
+    const u32 api_version = instance.ApiVersion();
     scheduler.Record([=](vk::CommandBuffer cmdbuf) {
         if (full_barrier) {
-            RecordFullBarrier(cmdbuf);
+            RecordFullBarrier(cmdbuf, api_version);
         }
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, handle);
         cmdbuf.dispatchIndirect(args, args_offset);
         if (full_barrier) {
-            RecordFullBarrier(cmdbuf);
+            RecordFullBarrier(cmdbuf, api_version);
         }
     });
     for (const auto& peek : cloth_peeks) {
