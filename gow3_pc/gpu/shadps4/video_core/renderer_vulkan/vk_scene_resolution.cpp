@@ -3,6 +3,7 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/texture_cache/texture_cache.h"
 #include "video_core/host_shaders/depth_resample_frag.h"
@@ -143,8 +144,8 @@ void SceneTargets::Transition(Entry& e, vk::ImageAspectFlags aspect, vk::ImageLa
         .oldLayout = e.layout, .newLayout = layout,
         .image = e.image, .subresourceRange = {aspect, 0, 1, 0, 1},
     };
-    scheduler.Record([barrier](vk::CommandBuffer cmd) {
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+    scheduler.Record([barrier, api_version = instance.ApiVersion()](vk::CommandBuffer cmd) {
+        CmdPipelineBarrier2(cmd, {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, api_version);
     });
     e.layout = layout;
 }
@@ -258,11 +259,11 @@ void SceneTargets::Resample(vk::Image src, vk::Image dst, const VideoCore::Image
             stencil_attachment.loadOp = vk::AttachmentLoadOp::eClear;
             stencil_attachment.clearValue.depthStencil = vk::ClearDepthStencilValue{0.f, 0};
         }
-        cmd.beginRendering({
+        CmdBeginRendering(cmd, vk::RenderingInfo{
             .renderArea = {{0, 0}, dst_size}, .layerCount = 1,
             .pDepthAttachment = &attachment,
             .pStencilAttachment = stencil ? &stencil_attachment : nullptr,
-        });
+        }, instance.ApiVersion());
         const std::array infos{
             vk::DescriptorImageInfo{{}, depth_view, vk::ImageLayout::eShaderReadOnlyOptimal},
             vk::DescriptorImageInfo{{}, stencil_view, vk::ImageLayout::eShaderReadOnlyOptimal},
@@ -294,7 +295,7 @@ void SceneTargets::Resample(vk::Image src, vk::Image dst, const VideoCore::Image
         } else {
             cmd.draw(3, 1, 0, 0);
         }
-        cmd.endRendering();
+        CmdEndRendering(cmd, instance.ApiVersion());
     });
     // The guest pipelines' dynamic state must be emitted again after this pipeline.
     scheduler.GetDynamicState().Invalidate();
