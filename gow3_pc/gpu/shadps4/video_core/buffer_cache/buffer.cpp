@@ -200,7 +200,7 @@ Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes
         .queueFamilyIndexCount = static_cast<u32>(families.size()),
         .pQueueFamilyIndices = families.data(),
     };
-    if (!instance.IsBufferDeviceAddressSupported()) {
+    if (!instance.IsDirectMemoryAccessSupported()) {
         buffer_ci.usage &= ~vk::BufferUsageFlagBits::eShaderDeviceAddress;
     }
     VmaAllocationInfo alloc_info{};

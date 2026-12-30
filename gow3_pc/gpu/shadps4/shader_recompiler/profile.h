@@ -59,7 +59,11 @@ struct Profile {
     /// here so a cache of the other mode is not reused (its pipeline keys and vertex inputs
     /// differ). It takes what was the struct's trailing padding byte: caches written before it
     /// read false and stay valid.
-    bool static_vertex_input{};
+    // These flags share the old trailing bool byte so serialized profiles remain 64 bytes.
+    bool static_vertex_input : 1 {};
+    bool support_bda : 1 {};
+    // Force old shader caches to be rebuilt with the BDA-aware lowering.
+    bool bda_compatibility_profile : 1 {};
 
     bool operator==(const Profile&) const = default;
 };

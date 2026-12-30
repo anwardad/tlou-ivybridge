@@ -177,6 +177,16 @@ public:
         return vk12_features.bufferDeviceAddress;
     }
 
+    /// Returns true when sparse buffer binding and residency are both supported.
+    bool IsSparseBufferBindingSupported() const {
+        return features.sparseBinding && features.sparseResidencyBuffer;
+    }
+
+    /// Direct access to guest GPU memory requires both BDA and sparse buffer residency.
+    bool IsDirectMemoryAccessSupported() const {
+        return IsBufferDeviceAddressSupported() && IsSparseBufferBindingSupported();
+    }
+
     /// Returns true if 16-bit floats are supported in shaders
     bool IsShaderFloat16Supported() const {
         return vk12_features.shaderFloat16;

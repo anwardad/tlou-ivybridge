@@ -522,6 +522,8 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .needs_clip_distance_emulation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary,
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
         .static_vertex_input = !instance_.IsVertexInputDynamicState(),
+        .support_bda = instance_.IsDirectMemoryAccessSupported(),
+        .bda_compatibility_profile = true,
     };
     static_assert(sizeof(Shader::Profile) == 64, "the stored cache profile changed size");
     // gow3 10 Nov 2026 (WorkgroupSplit, shader_recompiler/runtime_info.h): before any shader is

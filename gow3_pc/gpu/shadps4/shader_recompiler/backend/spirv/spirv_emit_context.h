@@ -145,6 +145,9 @@ public:
     }
 
     Id EmitDwordMemoryRead(Id address, auto&& fallback) {
+        if (!profile.support_bda) {
+            return fallback();
+        }
         const Id available_label = OpLabel();
         const Id fallback_label = OpLabel();
         const Id merge_label = OpLabel();
@@ -260,11 +263,12 @@ public:
     Id motion_in_prev{};
     Id motion_frag_out{};
     [[nodiscard]] bool VertexMotion() const {
-        return sw_stage == SwStage::Vertex && hw_stage == HwStage::Vertex &&
+        return profile.support_bda && sw_stage == SwStage::Vertex && hw_stage == HwStage::Vertex &&
                runtime_info.hw.vs.motion_vectors && MotionVectors::positions_address != 0;
     }
     [[nodiscard]] bool FragmentMotion() const {
-        return sw_stage == SwStage::Fragment && runtime_info.hw.fs.motion_vectors;
+        return profile.support_bda && sw_stage == SwStage::Fragment &&
+               runtime_info.hw.fs.motion_vectors;
     }
     Id base_vertex{};
     Id base_instance{};
