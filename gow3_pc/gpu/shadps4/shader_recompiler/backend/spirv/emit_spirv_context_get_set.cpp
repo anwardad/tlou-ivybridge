@@ -496,8 +496,71 @@ static Id LoadPartOfDword(EmitContext& ctx, const SpvBuffer& spv_buffer, Id addr
         ctx.U32[1], ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, index))};
     const Id part{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(shift ? 1U : 3U))};
     const Id bit{ctx.OpShiftLeftLogical(ctx.U32[1], part, ctx.ConstU32(3U + shift))};
-    return ctx.OpUConvert(shift ? ctx.U16 : ctx.U8,
-                          ctx.OpShiftRightLogical(ctx.U32[1], dword, bit));
+    const Id value{ctx.OpShiftRightLogical(ctx.U32[1], dword, bit)};
+    if ((shift == 0 && !ctx.profile.support_int8) ||
+        (shift == 1 && !ctx.profile.support_int16)) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], value,
+                                ctx.ConstU32(shift ? 0xffffU : 0xffU));
+    }
+    return ctx.OpUConvert(shift ? ctx.U16 : ctx.U8, value);
+}
+
+static void StorePackedBufferPart(EmitContext& ctx, const auto& spv_buffer, Id address, Id value,
+                                  u32 address_shift, u32 bit_width) {
+    const bool stage_supports_atomics =
+        ctx.sw_stage == SwStage::Compute ||
+        (ctx.sw_stage == SwStage::Fragment && ctx.profile.supports_fragment_stores_and_atomics) ||
+        (ctx.sw_stage != SwStage::Fragment && ctx.sw_stage != SwStage::Compute &&
+         ctx.profile.supports_vertex_pipeline_stores_and_atomics);
+    ASSERT_MSG(stage_supports_atomics,
+               "Shader {:#x} needs a packed {}-bit storage-buffer write in stage {}, but this "
+               "Vulkan device does not support stores/atomics in that stage",
+               ctx.info.pgm_hash, bit_width, ctx.sw_stage);
+
+    const Id index{ctx.OpShiftRightLogical(ctx.U32[1], address,
+                                           ctx.ConstU32(2U - address_shift))};
+    const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U32);
+    ASSERT_MSG(Sirit::ValidId(id), "Packed {}-bit write has no 32-bit descriptor alias", bit_width);
+    const Id pointer{ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, index)};
+    const Id lane_mask = ctx.ConstU32(address_shift ? 1U : 3U);
+    const Id lane = ctx.OpBitwiseAnd(ctx.U32[1], address, lane_mask);
+    const Id shift = ctx.OpShiftLeftLogical(ctx.U32[1], lane, ctx.ConstU32(bit_width));
+    const u32 value_mask = bit_width == 8 ? 0xffU : 0xffffU;
+    const Id field_mask =
+        ctx.OpShiftLeftLogical(ctx.U32[1], ctx.ConstU32(value_mask), shift);
+    const Id keep_mask = ctx.OpNot(ctx.U32[1], field_mask);
+    const Id scope{ctx.ConstU32(static_cast<u32>(spv::Scope::Device))};
+    const Id semantics{ctx.u32_zero_value};
+    const Id loop_header{ctx.OpLabel()};
+    const Id loop_body{ctx.OpLabel()};
+    const Id loop_continue{ctx.OpLabel()};
+    const Id loop_merge{ctx.OpLabel()};
+
+    ctx.OpBranch(loop_header);
+    ctx.AddLabel(loop_header);
+    ctx.OpLoopMerge(loop_merge, loop_continue, spv::LoopControlMask::MaskNone);
+    ctx.OpBranch(loop_body);
+
+    ctx.AddLabel(loop_body);
+    const Id expected{ctx.OpAtomicLoad(ctx.U32[1], pointer, scope, semantics)};
+    const Id preserved{ctx.OpBitwiseAnd(ctx.U32[1], expected, keep_mask)};
+    const Id narrowed = bit_width == 8 && !ctx.profile.support_int8
+                            ? value
+                            : bit_width == 16 && !ctx.profile.support_int16
+                                  ? value
+                                  : ctx.OpUConvert(ctx.U32[1], value);
+    const Id inserted_value{
+        ctx.OpBitwiseAnd(ctx.U32[1], narrowed, ctx.ConstU32(value_mask))};
+    const Id inserted{ctx.OpShiftLeftLogical(ctx.U32[1], inserted_value, shift)};
+    const Id desired{ctx.OpBitwiseOr(ctx.U32[1], preserved, inserted)};
+    const Id observed{ctx.OpAtomicCompareExchange(ctx.U32[1], pointer, scope, semantics,
+                                                  semantics, desired, expected)};
+    const Id success{ctx.OpIEqual(ctx.U1[1], observed, expected)};
+    ctx.OpBranchConditional(success, loop_merge, loop_continue);
+
+    ctx.AddLabel(loop_continue);
+    ctx.OpBranch(loop_header);
+    ctx.AddLabel(loop_merge);
 }
 
 Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
@@ -599,6 +662,10 @@ void EmitStoreBufferU8(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id v
         address = ctx.OpIAdd(ctx.U32[1], address, offset);
     }
     const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U8);
+    if (!Sirit::ValidId(id)) {
+        StorePackedBufferPart(ctx, spv_buffer, address, value, 0, 8);
+        return;
+    }
     const Id ptr{ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, address)};
     ctx.OpStore(ptr, value);
 }
@@ -609,6 +676,10 @@ void EmitStoreBufferU16(EmitContext& ctx, IR::Inst*, u32 handle, Id address, Id 
         address = ctx.OpIAdd(ctx.U32[1], address, offset);
     }
     const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U16);
+    if (!Sirit::ValidId(id)) {
+        StorePackedBufferPart(ctx, spv_buffer, address, value, 1, 16);
+        return;
+    }
     const Id ptr{ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, address)};
     ctx.OpStore(ptr, value);
 }
