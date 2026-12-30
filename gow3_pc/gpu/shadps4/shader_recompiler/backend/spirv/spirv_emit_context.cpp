@@ -1368,7 +1368,13 @@ Id EmitContext::DefineReadConst(bool dynamic) {
 
     if (!profile.support_bda) {
         // Immediate ReadConst values were flattened by the CPU-side SRT walker. There is no
-        // direct-addressing implementation on this device for per-invocation dynamic pointers.
+        // descriptor-backed implementation yet for per-invocation dynamic guest pointers.
+        if (dynamic) {
+            LOG_WARNING(Render_Recompiler,
+                        "Shader {:#x} has a dynamic guest-memory read but this device lacks BDA; "
+                        "the current compatibility fallback returns zero for that read",
+                        info.pgm_hash);
+        }
         const Id fallback = dynamic ? u32_zero_value : EmitFlatbufferLoad(flatbuf_offset);
         OpReturnValue(fallback);
         OpFunctionEnd();
