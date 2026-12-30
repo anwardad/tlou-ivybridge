@@ -103,7 +103,11 @@ jobs:
             echo "::error::The GPU library contains F16C or FMA instructions."
             exit 1
           fi
-          if grep -E '\bvp[a-z0-9]+\b.*ymm[0-9]+' "$disassembly" | grep -vE '\bvptest\b'; then
+          # These are AVX1 floating-point/lane permutes, despite their "vp" prefix.
+          # Keep the YMM test broad for AVX2 integer opcodes; unlike the old check,
+          # do not exempt VPTEST globally (its 256-bit integer form is AVX2).
+          if grep -E '\bvp[a-z0-9]+\b.*ymm[0-9]+' "$disassembly" |
+              grep -vE '\b(vpermilps|vpermilpd|vperm2f128)\b'; then
             echo "::error::The GPU library contains AVX2 256-bit integer instructions."
             exit 1
           fi
