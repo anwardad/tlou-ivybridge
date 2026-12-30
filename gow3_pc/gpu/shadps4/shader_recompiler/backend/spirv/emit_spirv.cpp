@@ -1221,6 +1221,31 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
                   program.info.pgm_hash);
         return {};
     }
+    if (program.info.uses_fp64 && !profile.support_float64) {
+        LOG_ERROR(Render_Recompiler,
+                  "Shader {:#x} still needs 64-bit floating-point operations after lowering, but "
+                  "this Vulkan device does not support shaderFloat64",
+                  program.info.pgm_hash);
+        return {};
+    }
+    const bool vertex_pipeline_stage =
+        program.info.sw_stage != SwStage::Fragment && program.info.sw_stage != SwStage::Compute;
+    if (vertex_pipeline_stage && !profile.supports_vertex_pipeline_stores_and_atomics) {
+        bool writes_storage = false;
+        for (const auto& buffer : program.info.buffers) {
+            writes_storage |= buffer.is_written;
+        }
+        for (const auto& image : program.info.images) {
+            writes_storage |= image.is_written;
+        }
+        if (writes_storage) {
+            LOG_ERROR(Render_Recompiler,
+                      "Shader {:#x} writes storage memory in stage {}, but this Vulkan device "
+                      "does not support vertexPipelineStoresAndAtomics",
+                      program.info.pgm_hash, program.info.sw_stage);
+            return {};
+        }
+    }
     EmitContext ctx{profile, runtime_info, program.info, binding};
     // gow3 11 Nov 2026: lane coarsening (LaneTraversal).
     std::optional<LaneTraversal> lanes;
