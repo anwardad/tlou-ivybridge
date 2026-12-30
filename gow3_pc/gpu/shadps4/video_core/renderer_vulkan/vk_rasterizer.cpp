@@ -4641,17 +4641,17 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
             scan(stage->FlatUserData());
         }
         for (const VAddr base : bases) {
-            if (!IsMapped(base, descriptor_window)) {
+            const u32 mapped_size = static_cast<u32>(
+                std::min<u64>(memory->ClampRangeSize(base, descriptor_window), descriptor_window));
+            if (mapped_size < sizeof(u32)) {
                 continue;
             }
-            const auto [buffer, offset] =
-                buffer_cache.ObtainBuffer(base, static_cast<u32>(descriptor_window), false);
+            const auto [buffer, offset] = buffer_cache.ObtainBuffer(base, mapped_size, false);
             if (!buffer) {
                 continue;
             }
-            runtime.NoteRead(buffer, offset, descriptor_window);
-            dma_guest_windows.push_back(
-                {buffer, base, offset, static_cast<u32>(descriptor_window)});
+            runtime.NoteRead(buffer, offset, mapped_size);
+            dma_guest_windows.push_back({buffer, base, offset, mapped_size});
             if (std::ranges::find(dma_read_arenas, buffer) == dma_read_arenas.end()) {
                 dma_read_arenas.push_back(buffer);
             }
