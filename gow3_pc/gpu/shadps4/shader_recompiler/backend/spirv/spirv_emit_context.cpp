@@ -950,8 +950,8 @@ void EmitContext::DefineBuffers() {
         auto& spv_buffer = buffers.emplace_back(binding.buffer++, desc.buffer_type);
         define_uniform = desc.IsUniform();
         if (desc.buffer_type == BufferType::DmaBufferArray) {
-            // A fixed array of StorageBuffer descriptors needs only the core
-            // shaderStorageBufferArrayDynamicIndexing feature, not descriptor indexing or BDA.
+            // A fixed array of StorageBuffer descriptors is indexed with constant SPIR-V
+            // descriptor indices; it needs neither descriptor indexing nor BDA.
             const Id words = TypeRuntimeArray(U32[1]);
             const Id block = TypeStruct(words);
             if (std::ranges::find(buf_type_ids, words.value, &Id::value) == buf_type_ids.end()) {
@@ -1430,10 +1430,11 @@ Id EmitContext::DefineReadConst(bool dynamic) {
                 U32[1], OpISub(U32[1], address_hi, range_hi),
                 OpSelect(U32[1], borrow, u32_one_value, u32_zero_value));
             const Id same_high_word = OpIEqual(U1[1], relative_hi, u32_zero_value);
-            const Id within_range = OpULessThan(U1[1], relative_lo, range_size);
-            const Id nonempty = OpINotEqual(U1[1], range_size, u32_zero_value);
+            const Id has_dword = OpUGreaterThan(U1[1], range_size, ConstU32(3U));
+            const Id last_dword_start = OpISub(U32[1], range_size, ConstU32(3U));
+            const Id within_range = OpULessThan(U1[1], relative_lo, last_dword_start);
             const Id in_range = OpLogicalAnd(
-                U1[1], nonempty, OpLogicalAnd(U1[1], same_high_word, within_range));
+                U1[1], has_dword, OpLogicalAnd(U1[1], same_high_word, within_range));
             found_index = OpSelect(U32[1], in_range, ConstU32(i), found_index);
             found_offset = OpSelect(
                 U32[1], in_range,
