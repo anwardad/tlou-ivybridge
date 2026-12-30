@@ -953,10 +953,13 @@ void EmitContext::DefineBuffers() {
             // A fixed array of StorageBuffer descriptors needs only the core
             // shaderStorageBufferArrayDynamicIndexing feature, not descriptor indexing or BDA.
             const Id words = TypeRuntimeArray(U32[1]);
-            Decorate(words, spv::Decoration::ArrayStride, 4U);
             const Id block = TypeStruct(words);
-            Decorate(block, spv::Decoration::Block);
-            MemberDecorate(block, 0U, spv::Decoration::Offset, 0U);
+            if (std::ranges::find(buf_type_ids, words.value, &Id::value) == buf_type_ids.end()) {
+                Decorate(words, spv::Decoration::ArrayStride, 4U);
+                Decorate(block, spv::Decoration::Block);
+                MemberDecorate(block, 0U, spv::Decoration::Offset, 0U);
+                buf_type_ids.push_back(words);
+            }
             const Id descriptor_array = TypeArray(block, ConstU32(NUM_DMA_BUFFER_WINDOWS));
             const Id array_pointer = TypePointer(spv::StorageClass::StorageBuffer, descriptor_array);
             dma_buffer_array = AddGlobalVariable(array_pointer, spv::StorageClass::StorageBuffer);
