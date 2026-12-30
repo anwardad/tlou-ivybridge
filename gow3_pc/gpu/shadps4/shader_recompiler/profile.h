@@ -64,6 +64,9 @@ struct Profile {
     bool support_bda : 1 {};
     // Force old shader caches to be rebuilt with the BDA-aware lowering.
     bool bda_compatibility_profile : 1 {};
+    /// 32-bit atomic fallback is legal in these graphics stages.
+    bool supports_vertex_pipeline_stores_and_atomics : 1 {};
+    bool supports_fragment_stores_and_atomics : 1 {};
 
     bool operator==(const Profile&) const = default;
 };
