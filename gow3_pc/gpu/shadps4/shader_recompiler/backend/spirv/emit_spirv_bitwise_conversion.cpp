@@ -63,7 +63,8 @@ Id EmitBitCastU16F16(EmitContext& ctx, Id value) {
                                 : value;
         const Id pair{ctx.OpCompositeConstruct(ctx.F32[2], as_float, ctx.f32_zero_value)};
         const Id packed{ctx.OpPackHalf2x16(ctx.U32[1], pair)};
-        return ctx.OpBitwiseAnd(ctx.U32[1], packed, ctx.ConstU32(0xffffU));
+        const Id low_bits{ctx.OpBitwiseAnd(ctx.U32[1], packed, ctx.ConstU32(0xffffU))};
+        return ctx.profile.support_int16 ? ctx.OpUConvert(ctx.U16, low_bits) : low_bits;
     }
     return ctx.OpBitcast(ctx.U16, value);
 }
