@@ -46,6 +46,12 @@ Id EmitConvertS16F32(EmitContext& ctx, Id value) {
 }
 
 Id EmitConvertS16F64(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        const Id converted = ctx.OpConvertFToS(ctx.S32[1], value);
+        const Id narrowed = ctx.OpBitFieldSExtract(ctx.S32[1], converted, ctx.u32_zero_value,
+                                                   ctx.ConstU32(16U));
+        return ctx.OpBitcast(ctx.U32[1], narrowed);
+    }
     return ctx.OpSConvert(ctx.U32[1], ctx.OpConvertFToS(ctx.U16, value));
 }
 
@@ -74,6 +80,10 @@ Id EmitConvertU16F32(EmitContext& ctx, Id value) {
 }
 
 Id EmitConvertU16F64(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], ctx.OpConvertFToU(ctx.U32[1], value),
+                                ctx.ConstU32(0xffffU));
+    }
     return ctx.OpUConvert(ctx.U32[1], ctx.OpConvertFToU(ctx.U16, value));
 }
 
