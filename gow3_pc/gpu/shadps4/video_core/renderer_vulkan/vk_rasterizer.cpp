@@ -4534,7 +4534,7 @@ void Rasterizer::OnSubmit() {
 // (file, read live) selects the mode: "full", "off", or "pointers <KiB>" = only windows of that
 // size around the guest addresses in the stage's user data and flattened SRT data.
 // GOW3_DMA_SYNC sets the start mode the same way. GOW3_FRAME_STATS adds 5 s statistics.
-void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
+void Rasterizer::SyncDmaMemory(const Shader::Info* stage, bool append) {
     enum class Mode { Full, Off, Pointers };
     static Mode mode = Mode::Full;
     static u64 window = 1_MB;
@@ -4620,18 +4620,27 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
         // No BDA page faults exist on this device. Resolve a bounded set of likely guest pointers
         // before BindBuffers, bind each as a normal storage descriptor, and let the shader's
         // descriptor-array lookup return zero for addresses outside these windows.
-        dma_guest_windows.clear();
-        dma_read_arenas.clear();
+        if (!append) {
+            dma_guest_windows.clear();
+            dma_read_arenas.clear();
+        }
         const u64 descriptor_window = mode == Mode::Pointers ? window : 1_MB;
         boost::container::static_vector<VAddr, Shader::NUM_DMA_BUFFER_WINDOWS> bases;
+        const auto already_bound = [&](VAddr base) {
+            return std::ranges::any_of(dma_guest_windows, [base](const DmaGuestWindow& item) {
+                return item.guest_base == base;
+            });
+        };
         const auto scan = [&](std::span<const u32> data) {
-            for (size_t i = 0; i + 1 < data.size() && bases.size() < bases.capacity(); ++i) {
+            for (size_t i = 0; i + 1 < data.size() &&
+                                dma_guest_windows.size() + bases.size() < Shader::NUM_DMA_BUFFER_WINDOWS;
+                 ++i) {
                 const VAddr address = data[i] | (VAddr(data[i + 1] & 0xFFFF) << 32);
                 if (address < 0x1000000000ULL || address >= 0x3000000000ULL) {
                     continue;
                 }
                 const VAddr base = Common::AlignDown(address, 4_KB);
-                if (std::ranges::find(bases, base) == bases.end()) {
+                if (!already_bound(base) && std::ranges::find(bases, base) == bases.end()) {
                     bases.push_back(base);
                 }
             }
@@ -5763,14 +5772,14 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
     const bool descriptor_dma = !instance.IsDirectMemoryAccessSupported();
     if (descriptor_dma) {
         // The descriptor array and appended Flatbuf window table must be ready before BindBuffers.
+        bool append_windows = false;
         for (const auto* stage : pipeline->GetStages()) {
             if (stage && stage->uses_dma) {
                 dma_stage = stage;
+                uses_dma = true;
+                SyncDmaMemory(stage, append_windows);
+                append_windows = true;
             }
-        }
-        uses_dma = dma_stage != nullptr;
-        if (uses_dma) {
-            SyncDmaMemory(dma_stage);
         }
     }
     if (!HelperEligible(pipeline)) {
