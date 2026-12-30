@@ -4535,11 +4535,6 @@ void Rasterizer::OnSubmit() {
 // size around the guest addresses in the stage's user data and flattened SRT data.
 // GOW3_DMA_SYNC sets the start mode the same way. GOW3_FRAME_STATS adds 5 s statistics.
 void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
-    // Without BDA and sparse residency, no shader can consume the DMA page table. Ordinary
-    // descriptor-backed guest buffers synchronize through BindBuffers/EnsureResident instead.
-    if (!instance.IsDirectMemoryAccessSupported()) {
-        return;
-    }
     enum class Mode { Full, Off, Pointers };
     static Mode mode = Mode::Full;
     static u64 window = 1_MB;
@@ -4621,7 +4616,58 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
     const u64 bytes_before = Gow3Stats::buffer_upload_bytes.load(std::memory_order_relaxed);
     const auto start = std::chrono::steady_clock::now();
     u32 windows = 0;
-    if (mode == Mode::Full || !stage) {
+    if (!instance.IsDirectMemoryAccessSupported()) {
+        // No BDA page faults exist on this device. Resolve a bounded set of likely guest pointers
+        // before BindBuffers, bind each as a normal storage descriptor, and let the shader's
+        // descriptor-array lookup return zero for addresses outside these windows.
+        dma_guest_windows.clear();
+        dma_read_arenas.clear();
+        const u64 descriptor_window = mode == Mode::Pointers ? window : 1_MB;
+        boost::container::static_vector<VAddr, Shader::NUM_DMA_BUFFER_WINDOWS> bases;
+        const auto scan = [&](std::span<const u32> data) {
+            for (size_t i = 0; i + 1 < data.size() && bases.size() < bases.capacity(); ++i) {
+                const VAddr address = data[i] | (VAddr(data[i + 1] & 0xFFFF) << 32);
+                if (address < 0x1000000000ULL || address >= 0x3000000000ULL) {
+                    continue;
+                }
+                const VAddr base = Common::AlignDown(address, 4_KB);
+                if (std::ranges::find(bases, base) == bases.end()) {
+                    bases.push_back(base);
+                }
+            }
+        };
+        if (stage && mode != Mode::Off) {
+            scan(stage->UserData());
+            scan(stage->FlatUserData());
+        }
+        for (const VAddr base : bases) {
+            if (!IsMapped(base, descriptor_window)) {
+                continue;
+            }
+            const auto [buffer, offset] =
+                buffer_cache.ObtainBuffer(base, static_cast<u32>(descriptor_window), false);
+            if (!buffer) {
+                continue;
+            }
+            runtime.NoteRead(buffer, offset, descriptor_window);
+            dma_guest_windows.push_back(
+                {buffer, base, offset, static_cast<u32>(descriptor_window)});
+            if (std::ranges::find(dma_read_arenas, buffer) == dma_read_arenas.end()) {
+                dma_read_arenas.push_back(buffer);
+            }
+        }
+        for (const auto* arena : dma_read_arenas) {
+            needs_barrier |= runtime.IsBufferAccessed(arena, 0, arena->SizeBytes());
+        }
+        windows = static_cast<u32>(dma_guest_windows.size());
+        static std::once_flag reported;
+        std::call_once(reported, [] {
+            std::printf("GPU: no BDA; dynamic guest reads use up to %u descriptor-backed 1 MiB "
+                        "windows (GOW3_DMA_SYNC=pointers <KiB> changes the window size; off disables them)\n",
+                        Shader::NUM_DMA_BUFFER_WINDOWS);
+            std::fflush(stdout);
+        });
+    } else if (mode == Mode::Full || !stage) {
         buffer_cache.SynchronizeDmaBuffers();
     } else if (mode == Mode::Pointers) {
         // Guest addresses: dword pairs (V# base or raw pointer) in the direct memory range.
