@@ -19,6 +19,8 @@ Useful settings (environment, for diagnostics; `tools/probe_tlou.py` sets the us
 | Variable | Effect |
 |---|---|
 | `GOW3_GPU_ID=<n>` | Vulkan device to use (index in the log's GPU list). |
+| `GOW3_TEXTURE_QUALITY=low\|high` | Pause texture streaming at `low` (keeps lower mip levels and can save about 200 MiB of video memory), or use the game's normal high texture quality. |
+| `GOW3_DETAIL_DISTANCE=25..400` | Foreground object/character LOD distance as a percentage: 100 is the game's default; lower values switch to simpler models sooner. This is not world draw-distance culling. |
 | `GOW3_ASYNC_READBACK=1` | GPU readbacks without waiting for the frame. |
 | `GOW3_AUTO_EOP_READBACK=1` | Small compute outputs (256 B-8 KiB) of any shader read back at the end-of-pipe event, beside the known physics results (the Android fork's rule; off by default). The log lists them every 5 s as `hash:slot:bytes` ("Automatic EOP readbacks"), the form `GOW3_EOP_READBACK_SHADERS` takes. On PC it reads back 12-17 times as many results as the known ones alone. |
 | `GOW3_TLOU_MEMCPY_READBACK=0`, `GOW3_CLOTH_ALL_SIZES=0` | Turn off the end-of-pipe readbacks of `Cs_MemCpy` (82c46b8b) copies of up to 64 KiB, and of the cloth joint results of the 64-, 256- and 512-vertex solvers (then only the 128-vertex ones, as before). The first fixed NPCs moving in jumps. The copies of the mesh ray casts' results (`Cs_RayTraceGatherHits` c360dc8b, bullet impacts and foot probes) are read back either way. |
