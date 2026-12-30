@@ -523,7 +523,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
         .static_vertex_input = !instance_.IsVertexInputDynamicState(),
         .support_bda = instance_.IsDirectMemoryAccessSupported(),
-        .bda_compatibility_profile = true,
+        .bda_compatibility_profile = instance_.IsDirectMemoryAccessSupported(),
         .supports_vertex_pipeline_stores_and_atomics =
             instance.IsVertexPipelineStoresAndAtomicsSupported(),
         .supports_fragment_stores_and_atomics =
