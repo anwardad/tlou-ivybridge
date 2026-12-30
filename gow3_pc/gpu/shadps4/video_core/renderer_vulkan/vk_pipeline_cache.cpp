@@ -1509,6 +1509,20 @@ void PipelineCache::PublishShaders(bool wait) {
             }
             continue;
         }
+        if (!build->module) {
+            if (build->initial) {
+                program->compilation_failed = true;
+            } else {
+                build->spec.info = &program->info;
+                program->failed_permutations.push_back(std::move(build->spec));
+            }
+            program->pending.reset();
+            LOG_ERROR(Render_Vulkan,
+                      "gow3: shader {:#x}/{} has no compatible SPIR-V module on this GPU",
+                      hash, build->permutation);
+            retire();
+            continue;
+        }
         const auto perm_hash = HashCombine(hash, build->permutation);
         Vulkan::SetObjectName(instance.GetDevice(), build->module,
                              GetShaderName(build->info.hw_stage, hash, build->permutation));
@@ -1838,6 +1852,10 @@ void PipelineCache::RunPrecompile(PrecompiledCompute& job) {
     compiler_pools.Recycle(std::move(job.pools));
     const auto module =
         CompileSPV(EngineShaders::ModuleCode(job.program->info, spv), instance.GetDevice());
+    if (!module) {
+        finish(false);
+        return;
+    }
     job.spirv = std::move(spv);
     job.program->AddPermut(module, std::move(*job.spec));
     job.spec.reset();
@@ -2831,6 +2849,12 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
         info.EnterStage(binding); // a new program (later permutations come placed)
     }
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
+    if (spv.empty()) {
+        LOG_ERROR(Render_Vulkan,
+                  "Shader {:#x} requires a Vulkan shader feature that this device cannot provide",
+                  info.pgm_hash);
+        return {};
+    }
     if (record && VariantRecord::VerifyOn()) {
         VariantRecord::Verify(*record, profile, spv);
     }
@@ -2845,6 +2869,11 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
         module = CompileSPV(*patch, instance.GetDevice());
     } else {
         module = CompileSPV(EngineShaders::ModuleCode(info, spv), instance.GetDevice());
+    }
+    if (!module) {
+        LOG_ERROR(Render_Vulkan, "Shader {:#x}/{} could not be compiled for this GPU",
+                  info.pgm_hash, perm_idx);
+        return {};
     }
 
     RegisterShaderBinary(std::move(spv), info.pgm_hash, perm_idx);
@@ -2970,6 +2999,12 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         const auto compile_start = std::chrono::steady_clock::now();
         const auto module =
             CompileModule(new_program->info, runtime_info, params.code, 0, binding);
+        if (!module) {
+            new_program->compilation_failed = true;
+            std::unique_lock lock{programs_mutex};
+            program_cache.emplace(params.hash, std::move(new_program));
+            return {};
+        }
         // gow3 diagnostics: a shader compiled on the GPU thread (compute shaders always are).
         if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
                                                                        compile_start)
@@ -3070,6 +3105,11 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         }
         auto new_info = Shader::Info(hw_stage, sw_stage, params);
         module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding);
+        if (!module) {
+            spec.info = &program->info;
+            program->failed_permutations.push_back(std::move(spec));
+            return {};
+        }
 
         RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx,
                            TakeLastRecord(params.hash, perm_idx));
