@@ -121,10 +121,6 @@ Id EmitContext::Def(const IR::Value& value) {
 void EmitContext::DefineArithmeticTypes() {
     void_id = Name(TypeVoid(), "void_id");
     U1[1] = Name(TypeBool(), "bool_id");
-    U8 = Name(TypeUInt(8), "u8_id");
-    S8 = Name(TypeSInt(8), "i8_id");
-    U16 = Name(TypeUInt(16), "u16_id");
-    S16 = Name(TypeSInt(16), "i16_id");
     if (info.uses_fp16) {
         F16[1] = Name(TypeFloat(16), "f16_id");
     }
@@ -134,7 +130,19 @@ void EmitContext::DefineArithmeticTypes() {
     F32[1] = Name(TypeFloat(32), "f32_id");
     S32[1] = Name(TypeSInt(32), "i32_id");
     U32[1] = Name(TypeUInt(32), "u32_id");
-    U64 = Name(TypeUInt(64), "u64_id");
+
+    // Narrow integer types are optional on Vulkan. When absent, keep the shader IR's
+    // byte/word values in 32-bit registers and lower their memory accesses to packed dwords.
+    U8 = profile.support_int8 ? Name(TypeUInt(8), "u8_id") : U32[1];
+    S8 = profile.support_int8 ? Name(TypeSInt(8), "i8_id") : S32[1];
+    U16 = profile.support_int16 ? Name(TypeUInt(16), "u16_id") : U32[1];
+    S16 = profile.support_int16 ? Name(TypeSInt(16), "i16_id") : S32[1];
+
+    // 64-bit values are only materialized for shaders that need them or for the BDA path.
+    // CollectShaderInfoPass rejects genuine Int64 use on devices without shaderInt64.
+    if (info.uses_int64 || (info.uses_dma && profile.support_bda)) {
+        U64 = Name(TypeUInt(64), "u64_id");
+    }
 
     for (u32 i = 2; i <= 4; i++) {
         if (info.uses_fp16) {
@@ -157,8 +165,10 @@ void EmitContext::DefineArithmeticTypes() {
     u32_one_value = ConstU32(1U);
     u32_zero_value = ConstU32(0U);
     f32_zero_value = ConstF32(0.0f);
-    u64_one_value = Constant(U64, 1ULL);
-    u64_zero_value = Constant(U64, 0ULL);
+    if (Sirit::ValidId(U64)) {
+        u64_one_value = Constant(U64, 1ULL);
+        u64_zero_value = Constant(U64, 0ULL);
+    }
 
     pi_x2 = ConstF32(2.0f * float{std::numbers::pi});
 
@@ -938,11 +948,15 @@ void EmitContext::DefineBuffers() {
         // A constant buffer has dword views only (8 and 16-bit ones in a uniform block would need
         // another device feature): EmitLoadBufferU8/U16 take their bits out of a dword there.
         const bool dwords_only = define_uniform && desc.buffer_type == BufferType::Guest;
+        const bool packed_u16 = True(desc.used_types & IR::Type::U16) &&
+                                (!profile.support_int16 || !profile.support_storage_buffer16);
+        const bool packed_u8 = True(desc.used_types & IR::Type::U8) &&
+                               (!profile.support_int8 || !profile.support_storage_buffer8);
         if (!dwords_only && True(desc.used_types & IR::Type::U64)) {
             spv_buffer.Alias(PointerType::U64) =
                 DefineBuffer(desc.is_written, is_coherent, 3, desc.buffer_type, U64);
         }
-        if (dwords_only || True(desc.used_types & IR::Type::U32)) {
+        if (dwords_only || True(desc.used_types & IR::Type::U32) || packed_u16 || packed_u8) {
             spv_buffer.Alias(PointerType::U32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, U32[1]);
         }
@@ -950,11 +964,13 @@ void EmitContext::DefineBuffers() {
             spv_buffer.Alias(PointerType::F32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, F32[1]);
         }
-        if (!dwords_only && True(desc.used_types & IR::Type::U16)) {
+        if (!dwords_only && True(desc.used_types & IR::Type::U16) &&
+            profile.support_int16 && profile.support_storage_buffer16) {
             spv_buffer.Alias(PointerType::U16) =
                 DefineBuffer(desc.is_written, is_coherent, 1, desc.buffer_type, U16);
         }
-        if (!dwords_only && True(desc.used_types & IR::Type::U8)) {
+        if (!dwords_only && True(desc.used_types & IR::Type::U8) &&
+            profile.support_int8 && profile.support_storage_buffer8) {
             spv_buffer.Alias(PointerType::U8) =
                 DefineBuffer(desc.is_written, is_coherent, 0, desc.buffer_type, U8);
         }
@@ -1344,6 +1360,15 @@ Id EmitContext::DefineReadConst(bool dynamic) {
     const auto flatbuf_offset{!dynamic ? OpFunctionParameter(U32[1]) : Id{}};
     Name(func, dynamic ? "read_const_dynamic" : "read_const");
     AddLabel();
+
+    if (!profile.support_bda) {
+        // Immediate ReadConst values were flattened by the CPU-side SRT walker. There is no
+        // direct-addressing implementation on this device for per-invocation dynamic pointers.
+        const Id fallback = dynamic ? u32_zero_value : EmitFlatbufferLoad(flatbuf_offset);
+        OpReturnValue(fallback);
+        OpFunctionEnd();
+        return func;
+    }
 
     const auto base_lo{OpUConvert(U64, OpCompositeExtract(U32[1], base, 0))};
     const auto base_hi{OpUConvert(U64, OpCompositeExtract(U32[1], base, 1))};
