@@ -1196,6 +1196,7 @@ void EmitContext::DefineSharedMemory() {
     };
     const bool workgroup_int16 =
         profile.support_int16 && (num_types == 1 || profile.supports_workgroup_explicit_memory_layout);
+    shared_u16_dword_view = !workgroup_int16 && True(info.shared_types & IR::Type::U16);
     std::tie(shared_memory_u16, shared_u16, shared_memory_u16_type) =
         workgroup_int16 ? make_type(IR::Type::U16, U16, 2u, "shared_mem_u16")
                         : make_type(IR::Type::U16, U32[1], 4u, "shared_mem_u16_dword_view");
