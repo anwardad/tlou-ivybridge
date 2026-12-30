@@ -60,7 +60,7 @@ void runtime_gamesettings_tick(void) {
     game_image[PAUSE_STREAMING] = (unsigned char)low;
 
     int percent = gow3gpu_settings_fade_distance();
-    percent = percent < 100 ? 100 : percent > 400 ? 400 : percent;
+    percent = percent < 25 ? 25 : percent > 400 ? 400 : percent;
     const float scale = (float)percent / 100.0f;
     if (scale != applied_scale) {
         memcpy(game_image + LOD_SCALE, &scale, 4);
