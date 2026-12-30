@@ -151,6 +151,10 @@ float DisplayAspect() {
 } // Anonymous namespace
 
 vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device) {
+    if (code.empty()) {
+        LOG_ERROR(Render_Vulkan, "Refusing to create an empty SPIR-V shader module");
+        return {};
+    }
     std::vector<u32> patched;
     if (InvariantPositionEnabled()) {
         patched = WithInvariantPosition(code);
