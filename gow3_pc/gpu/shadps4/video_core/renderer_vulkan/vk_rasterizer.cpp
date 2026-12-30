@@ -4535,6 +4535,11 @@ void Rasterizer::OnSubmit() {
 // size around the guest addresses in the stage's user data and flattened SRT data.
 // GOW3_DMA_SYNC sets the start mode the same way. GOW3_FRAME_STATS adds 5 s statistics.
 void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
+    // Without BDA and sparse residency, no shader can consume the DMA page table. Ordinary
+    // descriptor-backed guest buffers synchronize through BindBuffers/EnsureResident instead.
+    if (!instance.IsDirectMemoryAccessSupported()) {
+        return;
+    }
     enum class Mode { Full, Off, Pointers };
     static Mode mode = Mode::Full;
     static u64 window = 1_MB;
