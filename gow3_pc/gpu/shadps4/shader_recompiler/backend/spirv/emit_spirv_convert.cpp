@@ -7,23 +7,41 @@
 namespace Shader::Backend::SPIRV {
 namespace {
 Id ExtractU16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], value, ctx.ConstU32(0xffffU));
+    }
     return ctx.OpUConvert(ctx.U16, value);
 }
 
 Id ExtractS16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitFieldSExtract(ctx.S32[1], value, ctx.u32_zero_value, ctx.ConstU32(16U));
+    }
     return ctx.OpSConvert(ctx.S16, value);
 }
 
 Id ExtractU8(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int8) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], value, ctx.ConstU32(0xffU));
+    }
     return ctx.OpUConvert(ctx.U8, value);
 }
 
 Id ExtractS8(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int8) {
+        return ctx.OpBitFieldSExtract(ctx.S32[1], value, ctx.u32_zero_value, ctx.ConstU32(8U));
+    }
     return ctx.OpSConvert(ctx.S8, value);
 }
 } // Anonymous namespace
 
 Id EmitConvertS16F32(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        const Id converted = ctx.OpConvertFToS(ctx.S32[1], value);
+        const Id narrowed = ctx.OpBitFieldSExtract(ctx.S32[1], converted, ctx.u32_zero_value,
+                                                   ctx.ConstU32(16U));
+        return ctx.OpBitcast(ctx.U32[1], narrowed);
+    }
     return ctx.OpSConvert(ctx.U32[1], ctx.OpConvertFToS(ctx.U16, value));
 }
 
@@ -48,6 +66,10 @@ Id EmitConvertS64F64(EmitContext& ctx, Id value) {
 }
 
 Id EmitConvertU16F32(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], ctx.OpConvertFToU(ctx.U32[1], value),
+                                ctx.ConstU32(0xffffU));
+    }
     return ctx.OpUConvert(ctx.U32[1], ctx.OpConvertFToU(ctx.U16, value));
 }
 
@@ -160,26 +182,46 @@ Id EmitConvertF64U64(EmitContext& ctx, Id value) {
 }
 
 Id EmitConvertU16U32(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], value, ctx.ConstU32(0xffffU));
+    }
     return ctx.OpUConvert(ctx.U16, value);
 }
 
 Id EmitConvertU32U16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return value;
+    }
     return ctx.OpUConvert(ctx.U32[1], value);
 }
 
 Id EmitConvertU8U32(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int8) {
+        return ctx.OpBitwiseAnd(ctx.U32[1], value, ctx.ConstU32(0xffU));
+    }
     return ctx.OpUConvert(ctx.U8, value);
 }
 
 Id EmitConvertU32U8(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int8) {
+        return value;
+    }
     return ctx.OpUConvert(ctx.U32[1], value);
 }
 
 Id EmitConvertS32S8(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int8) {
+        return ctx.OpBitcast(ctx.U32[1],
+            ctx.OpBitFieldSExtract(ctx.S32[1], value, ctx.u32_zero_value, ctx.ConstU32(8U)));
+    }
     return ctx.OpSConvert(ctx.U32[1], value);
 }
 
 Id EmitConvertS32S16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_int16) {
+        return ctx.OpBitcast(ctx.U32[1],
+            ctx.OpBitFieldSExtract(ctx.S32[1], value, ctx.u32_zero_value, ctx.ConstU32(16U)));
+    }
     return ctx.OpSConvert(ctx.U32[1], value);
 }
 
