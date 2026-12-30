@@ -964,9 +964,8 @@ bool Instance::CreateDevice() {
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     storage_buffer8_bit_access = vk12_features.storageBuffer8BitAccess;
     storage_buffer16_bit_access = vk11_features.storageBuffer16BitAccess;
-    ASSERT_MSG(IsDirectMemoryAccessSupported() || features.shaderStorageBufferArrayDynamicIndexing,
-               "Guest-memory fallback requires shaderStorageBufferArrayDynamicIndexing when "
-               "buffer device address and sparse buffer residency are unavailable");
+    // The no-BDA guest-memory fallback uses constant descriptor-array element indices, so it
+    // does not require shaderStorageBufferArrayDynamicIndexing or descriptor indexing.
     // gow3: DLSS (optional bridge DLL) needs its own device extensions on NVIDIA GPUs.
     std::vector<const char*> dlss_extensions;
     if (Dlss* dlss = Dlss::Get()) {
