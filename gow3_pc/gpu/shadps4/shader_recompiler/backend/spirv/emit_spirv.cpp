@@ -1021,7 +1021,7 @@ void SetupDenormFlushMode(EmitContext& ctx, const Profile& profile, const Runtim
     }
 
     if (fp16_64_denorm_mode == AmdGpu::FpDenormMode::InOutFlush) {
-        if (profile.support_fp16_denorm_flush) {
+        if (profile.support_float16 && profile.support_fp16_denorm_flush) {
             ctx.AddCapability(spv::Capability::DenormFlushToZero);
             ctx.AddExecutionMode(main_func, spv::ExecutionMode::DenormFlushToZero, 16U);
         } else {
@@ -1040,7 +1040,7 @@ void SetupDenormFlushMode(EmitContext& ctx, const Profile& profile, const Runtim
             });
         }
     } else if (fp16_64_denorm_mode == AmdGpu::FpDenormMode::InOutAllow) {
-        if (profile.support_fp16_denorm_preserve) {
+        if (profile.support_float16 && profile.support_fp16_denorm_preserve) {
             ctx.AddCapability(spv::Capability::DenormPreserve);
             ctx.AddExecutionMode(main_func, spv::ExecutionMode::DenormPreserve, 16U);
         } else {
@@ -1094,7 +1094,7 @@ void SetupRoundingMode(EmitContext& ctx, const Profile& profile, const RuntimeIn
         }
 
         if (fp16_64_round_mode == AmdGpu::FpRoundMode::ToZero) {
-            if (ctx.info.uses_fp16) {
+            if (ctx.info.uses_fp16 && profile.support_float16) {
                 if (profile.support_fp16_round_to_zero) {
                     ctx.AddCapability(spv::Capability::RoundingModeRTZ);
                     ctx.AddExecutionMode(main_func, spv::ExecutionMode::RoundingModeRTZ, 16U);
@@ -1127,7 +1127,7 @@ void SetupRoundingMode(EmitContext& ctx, const Profile& profile, const RuntimeIn
 
 void SetupInfNanPreserveMode(EmitContext& ctx, const Profile& profile,
                              const RuntimeInfo& runtime_info, Id main_func) {
-    if (profile.support_fp16_signed_zero_inf_nan_preserve ||
+    if ((profile.support_float16 && profile.support_fp16_signed_zero_inf_nan_preserve) ||
         profile.support_fp32_signed_zero_inf_nan_preserve ||
         profile.support_fp64_signed_zero_inf_nan_preserve) {
         ctx.AddCapability(spv::Capability::SignedZeroInfNanPreserve);
@@ -1142,7 +1142,7 @@ void SetupInfNanPreserveMode(EmitContext& ctx, const Profile& profile,
                         "Float32 signed zero/inf/nan preserve mode is not supported by the GPU");
         });
     }
-    if (ctx.info.uses_fp16) {
+    if (ctx.info.uses_fp16 && profile.support_float16) {
         if (profile.support_fp16_signed_zero_inf_nan_preserve) {
             ctx.AddExecutionMode(main_func, spv::ExecutionMode::SignedZeroInfNanPreserve, 16U);
         } else {
@@ -1211,13 +1211,6 @@ void PatchPhiNodes(const IR::Program& program, EmitContext& ctx) {
 
 std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info,
                            const IR::Program& program, Bindings& binding) {
-    if (program.info.uses_fp16 && !profile.support_float16) {
-        LOG_ERROR(Render_Recompiler,
-                  "Shader {:#x} needs Float16 operations, but this Vulkan device does not support "
-                  "shaderFloat16; refusing to emit an invalid SPIR-V module",
-                  program.info.pgm_hash);
-        return {};
-    }
     if (program.info.uses_int64 && !profile.support_int64) {
         LOG_ERROR(Render_Recompiler,
                   "Shader {:#x} needs 64-bit integer operations, but this Vulkan device does not "
