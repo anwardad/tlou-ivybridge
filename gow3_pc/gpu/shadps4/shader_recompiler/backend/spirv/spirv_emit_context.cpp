@@ -121,18 +121,20 @@ Id EmitContext::Def(const IR::Value& value) {
 void EmitContext::DefineArithmeticTypes() {
     void_id = Name(TypeVoid(), "void_id");
     U1[1] = Name(TypeBool(), "bool_id");
+    F32[1] = Name(TypeFloat(32), "f32_id");
+    S32[1] = Name(TypeSInt(32), "i32_id");
+    U32[1] = Name(TypeUInt(32), "u32_id");
     if (info.uses_fp16) {
-        F16[1] = Name(TypeFloat(16), "f16_id");
+        // This port only needs half floats for conversion/bitcast instructions. When shaderFloat16
+        // is absent, represent the decoded value as float32 and use pack/unpack instructions.
+        F16[1] = profile.support_float16 ? Name(TypeFloat(16), "f16_id") : F32[1];
     }
     if (info.uses_fp64) {
         F64[1] = Name(TypeFloat(64), "f64_id");
     }
-    F32[1] = Name(TypeFloat(32), "f32_id");
-    S32[1] = Name(TypeSInt(32), "i32_id");
-    U32[1] = Name(TypeUInt(32), "u32_id");
 
-    // Narrow integer types are optional on Vulkan. When absent, keep the shader IR's
-    // byte/word values in 32-bit registers and lower their memory accesses to packed dwords.
+    // Narrow integer types are optional on Vulkan. When absent, keep byte/word values in 32-bit
+    // registers and lower their memory accesses and conversions to packed dwords.
     U8 = profile.support_int8 ? Name(TypeUInt(8), "u8_id") : U32[1];
     S8 = profile.support_int8 ? Name(TypeSInt(8), "i8_id") : S32[1];
     U16 = profile.support_int16 ? Name(TypeUInt(16), "u16_id") : U32[1];
@@ -145,13 +147,15 @@ void EmitContext::DefineArithmeticTypes() {
     }
 
     for (u32 i = 2; i <= 4; i++) {
+        F32[i] = Name(TypeVector(F32[1], i), fmt::format("f32vec{}_id", i));
         if (info.uses_fp16) {
-            F16[i] = Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i));
+            F16[i] = profile.support_float16
+                         ? Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i))
+                         : F32[i];
         }
         if (info.uses_fp64) {
             F64[i] = Name(TypeVector(F64[1], i), fmt::format("f64vec{}_id", i));
         }
-        F32[i] = Name(TypeVector(F32[1], i), fmt::format("f32vec{}_id", i));
         S32[i] = Name(TypeVector(S32[1], i), fmt::format("i32vec{}_id", i));
         U32[i] = Name(TypeVector(U32[1], i), fmt::format("u32vec{}_id", i));
         U1[i] = Name(TypeVector(U1[1], i), fmt::format("bvec{}_id", i));
