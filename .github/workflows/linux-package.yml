@@ -99,15 +99,15 @@ jobs:
 
           # Ivy Bridge target used here is AVX1 only. AVX2 uses 256-bit integer
           # operations; F16C and FMA are also deliberately disabled above.
-          if grep -E '\\b(vcvtph2ps|vcvtps2ph|vfmadd[a-z0-9]*|vfmsub[a-z0-9]*|vfnmadd[a-z0-9]*|vfnmsub[a-z0-9]*)\\b' "$disassembly"; then
+          if grep -E '\b(vcvtph2ps|vcvtps2ph|vfmadd[a-z0-9]*|vfmsub[a-z0-9]*|vfnmadd[a-z0-9]*|vfnmsub[a-z0-9]*)\b' "$disassembly"; then
             echo "::error::The GPU library contains F16C or FMA instructions."
             exit 1
           fi
-          if grep -E '\\bvp[a-z0-9]+\\b.*ymm[0-9]+' "$disassembly" | grep -vE '\\bvptest\\b'; then
+          if grep -E '\bvp[a-z0-9]+\b.*ymm[0-9]+' "$disassembly" | grep -vE '\bvptest\b'; then
             echo "::error::The GPU library contains AVX2 256-bit integer instructions."
             exit 1
           fi
-          if grep -E '\\b(andn|blsi|blsr|blsmsk|bextr|bzhi|pdep|pext|mulx|rorx|shlx|shrx|sarx)\\b' "$disassembly"; then
+          if grep -E '\b(andn|blsi|blsr|blsmsk|bextr|bzhi|pdep|pext|mulx|rorx|shlx|shrx|sarx)\b' "$disassembly"; then
             echo "::error::The GPU library contains BMI instructions."
             exit 1
           fi
