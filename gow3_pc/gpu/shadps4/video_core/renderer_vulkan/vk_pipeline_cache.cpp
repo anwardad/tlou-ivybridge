@@ -523,6 +523,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
         .static_vertex_input = !instance_.IsVertexInputDynamicState(),
         .support_bda = instance_.IsDirectMemoryAccessSupported(),
+        .supports_storage_image_multisample = instance.IsStorageImageMultisampleSupported(),
         .supports_vertex_pipeline_stores_and_atomics =
             instance.IsVertexPipelineStoresAndAtomicsSupported(),
         .supports_fragment_stores_and_atomics =
@@ -531,7 +532,6 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .support_storage_buffer16 = instance.IsStorageBuffer16BitAccessSupported(),
         .supports_storage_image_read_without_format =
             instance.IsStorageImageReadWithoutFormatSupported(),
-        .supports_storage_image_multisample = instance.IsStorageImageMultisampleSupported(),
     };
     static_assert(sizeof(Shader::Profile) == 64, "the stored cache profile changed size");
     // gow3 10 Nov 2026 (WorkgroupSplit, shader_recompiler/runtime_info.h): before any shader is
