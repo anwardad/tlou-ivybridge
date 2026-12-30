@@ -1550,6 +1550,10 @@ void EmitContext::DefineFunctions() {
         uf11_to_f32 = DefineUfloatM5ToFloat32(6, "uf11_to_f32");
         uf10_to_f32 = DefineUfloatM5ToFloat32(5, "uf10_to_f32");
     }
+    if (info.uses_fp16 && !profile.support_float16) {
+        f32_to_f16 = DefineFloat32ToFloat16();
+        f16_to_f32 = DefineFloat16ToFloat32();
+    }
     if (info.uses_dma && profile.support_bda) {
         get_bda_pointer = DefineGetBdaPointer();
     }
