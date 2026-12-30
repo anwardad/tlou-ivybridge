@@ -680,7 +680,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                      : 4_KB;
     if (!supports_bda) {
         std::printf("GPU: direct guest-memory access unavailable (requires buffer device address "
-                    "and sparse buffer residency); using descriptor-backed shader paths\n");
+                    "and sparse buffer residency); ordinary descriptors remain available, but "
+                    "dynamic guest-memory DMA shader reads are not implemented on this device\n");
         dummy_fault_buffer = std::make_unique<Buffer>(
             instance, 0, sizeof(u32), MemoryType::DeviceLocal, "Dummy Fault Buffer");
     } else {
