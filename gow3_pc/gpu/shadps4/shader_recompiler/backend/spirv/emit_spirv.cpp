@@ -787,11 +787,21 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
     ctx.AddCapability(spv::Capability::Image1D);
     ctx.AddCapability(spv::Capability::Sampled1D);
     ctx.AddCapability(spv::Capability::ImageQuery);
-    ctx.AddCapability(spv::Capability::Int8);
-    ctx.AddCapability(spv::Capability::Int16);
-    ctx.AddCapability(spv::Capability::Int64);
-    ctx.AddCapability(spv::Capability::StorageBuffer8BitAccess);
-    ctx.AddCapability(spv::Capability::StorageBuffer16BitAccess);
+    if (profile.support_int8) {
+        ctx.AddCapability(spv::Capability::Int8);
+    }
+    if (profile.support_int16) {
+        ctx.AddCapability(spv::Capability::Int16);
+    }
+    if (info.uses_int64 || (info.uses_dma && profile.support_bda)) {
+        ctx.AddCapability(spv::Capability::Int64);
+    }
+    if (profile.support_int8 && profile.support_storage_buffer8) {
+        ctx.AddCapability(spv::Capability::StorageBuffer8BitAccess);
+    }
+    if (profile.support_int16 && profile.support_storage_buffer16) {
+        ctx.AddCapability(spv::Capability::StorageBuffer16BitAccess);
+    }
     if (info.uses_fp16) {
         ctx.AddCapability(spv::Capability::Float16);
     }
@@ -894,7 +904,9 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
     if (shared_type_count > 1 && profile.supports_workgroup_explicit_memory_layout) {
         ctx.AddExtension("SPV_KHR_workgroup_memory_explicit_layout");
         ctx.AddCapability(spv::Capability::WorkgroupMemoryExplicitLayoutKHR);
-        ctx.AddCapability(spv::Capability::WorkgroupMemoryExplicitLayout16BitAccessKHR);
+        if (profile.support_int16 && True(info.shared_types & IR::Type::U16)) {
+            ctx.AddCapability(spv::Capability::WorkgroupMemoryExplicitLayout16BitAccessKHR);
+        }
     }
     if (info.uses_buffer_int64_atomics || info.uses_shared_int64_atomics) {
         if (info.uses_buffer_int64_atomics) {
@@ -1197,6 +1209,13 @@ void PatchPhiNodes(const IR::Program& program, EmitContext& ctx) {
 
 std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info,
                            const IR::Program& program, Bindings& binding) {
+    if (program.info.uses_int64 && !profile.support_int64) {
+        LOG_ERROR(Render_Recompiler,
+                  "Shader {:#x} needs 64-bit integer operations, but this Vulkan device does not "
+                  "support shaderInt64; refusing to emit an invalid SPIR-V module",
+                  program.info.pgm_hash);
+        return {};
+    }
     EmitContext ctx{profile, runtime_info, program.info, binding};
     // gow3 11 Nov 2026: lane coarsening (LaneTraversal).
     std::optional<LaneTraversal> lanes;
