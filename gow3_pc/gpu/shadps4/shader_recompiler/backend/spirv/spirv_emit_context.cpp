@@ -1302,6 +1302,141 @@ Id EmitContext::DefineUfloatM5ToFloat32(u32 mantissa_bits, const std::string_vie
     return func;
 }
 
+
+Id EmitContext::DefineFloat32ToFloat16() {
+    const Id func_type{TypeFunction(U32[1], F32[1])};
+    const Id func{OpFunction(U32[1], spv::FunctionControlMask::MaskNone, func_type)};
+    const Id value{OpFunctionParameter(F32[1])};
+    Name(func, "f32_to_f16_bits");
+    AddLabel();
+
+    const Id bits{OpBitcast(U32[1], value)};
+    const Id sign{OpBitwiseAnd(U32[1], OpShiftRightLogical(U32[1], bits, ConstU32(16U)),
+                               ConstU32(0x8000U))};
+    const Id exponent{OpBitFieldUExtract(U32[1], bits, ConstU32(23U), ConstU32(8U))};
+    const Id mantissa{OpBitFieldUExtract(U32[1], bits, u32_zero_value, ConstU32(23U))};
+    const Id half_exponent{OpISub(S32[1], OpBitcast(S32[1], exponent), ConstS32(112))};
+
+    // Normal values: round the 23-bit mantissa to 10 bits, ties to even.
+    const Id normal_mantissa{OpShiftRightLogical(U32[1], mantissa, ConstU32(13U))};
+    const Id normal_remainder{OpBitwiseAnd(U32[1], mantissa, ConstU32(0x1fffU))};
+    const Id normal_tie{OpIEqual(U1[1], normal_remainder, ConstU32(0x1000U))};
+    const Id normal_odd{OpINotEqual(
+        U1[1], OpBitwiseAnd(U32[1], normal_mantissa, u32_one_value), u32_zero_value)};
+    const Id normal_round{OpLogicalOr(
+        U1[1], OpUGreaterThan(U1[1], normal_remainder, ConstU32(0x1000U)),
+        OpLogicalAnd(U1[1], normal_tie, normal_odd))};
+    const Id normal_rounded{OpIAdd(
+        U32[1], normal_mantissa, OpSelect(U32[1], normal_round, u32_one_value, u32_zero_value))};
+    const Id normal_carry{OpUGreaterThanEqual(U1[1], normal_rounded, ConstU32(0x400U))};
+    const Id normal_exp_adjusted{OpIAdd(
+        S32[1], half_exponent, OpSelect(S32[1], normal_carry, ConstS32(1), ConstS32(0)))};
+    const Id normal_exp_bits{OpBitcast(U32[1], normal_exp_adjusted)};
+    const Id normal_mantissa_bits{
+        OpSelect(U32[1], normal_carry, u32_zero_value, normal_rounded)};
+    const Id normal_word{OpBitwiseOr(
+        U32[1], sign,
+        OpBitwiseOr(U32[1], OpShiftLeftLogical(U32[1], normal_exp_bits, ConstU32(10U)),
+                    normal_mantissa_bits))};
+    const Id normal_overflow{OpSGreaterThanEqual(
+        U1[1], normal_exp_adjusted, ConstS32(31))};
+    const Id infinity_word{OpBitwiseOr(U32[1], sign, ConstU32(0x7c00U))};
+    const Id rounded_normal{OpSelect(U32[1], normal_overflow, infinity_word, normal_word)};
+
+    // Subnormal values use the implicit leading one. Clamp the shift before building its mask;
+    // values below 2^-25 are excluded by the range test below.
+    const Id sub_shift{OpISub(S32[1], ConstS32(14), half_exponent)};
+    const Id sub_shift_clamped{OpSelect(
+        S32[1], OpSGreaterThan(U1[1], sub_shift, ConstS32(24)), ConstS32(24), sub_shift)};
+    const Id sub_shift_bits{OpBitcast(U32[1], sub_shift_clamped)};
+    const Id sub_halfway_shift{OpBitcast(
+        U32[1], OpISub(S32[1], sub_shift_clamped, ConstS32(1)))};
+    const Id sub_mask{OpISub(
+        U32[1], OpShiftLeftLogical(U32[1], u32_one_value, sub_shift_bits), u32_one_value)};
+    const Id sub_halfway{OpShiftLeftLogical(U32[1], u32_one_value, sub_halfway_shift)};
+    const Id significand{OpBitwiseOr(U32[1], mantissa, ConstU32(0x800000U))};
+    const Id sub_truncated{OpShiftRightLogical(U32[1], significand, sub_shift_bits)};
+    const Id sub_remainder{OpBitwiseAnd(U32[1], significand, sub_mask)};
+    const Id sub_tie{OpIEqual(U1[1], sub_remainder, sub_halfway)};
+    const Id sub_odd{OpINotEqual(
+        U1[1], OpBitwiseAnd(U32[1], sub_truncated, u32_one_value), u32_zero_value)};
+    const Id sub_round{OpLogicalOr(
+        U1[1], OpUGreaterThan(U1[1], sub_remainder, sub_halfway),
+        OpLogicalAnd(U1[1], sub_tie, sub_odd))};
+    const Id sub_rounded{OpIAdd(
+        U32[1], sub_truncated, OpSelect(U32[1], sub_round, u32_one_value, u32_zero_value))};
+    const Id sub_word{OpBitwiseOr(U32[1], sign, sub_rounded)};
+
+    const Id in_subnormal_range{OpLogicalAnd(
+        U1[1], OpUGreaterThanEqual(U1[1], exponent, ConstU32(102U)),
+        OpSLessThanEqual(U1[1], half_exponent, ConstS32(0)))};
+    const Id in_normal_range{OpLogicalAnd(
+        U1[1], OpSGreaterThan(U1[1], half_exponent, ConstS32(0)),
+        OpSLessThan(U1[1], half_exponent, ConstS32(31)))};
+    const Id overflow{OpSGreaterThanEqual(U1[1], half_exponent, ConstS32(31))};
+
+    Id result{OpSelect(U32[1], in_normal_range, rounded_normal, u32_zero_value)};
+    result = OpSelect(U32[1], in_subnormal_range, sub_word, result);
+    result = OpSelect(U32[1], overflow, infinity_word, result);
+
+    // Preserve infinities and quiet NaNs, including their sign and high payload bits.
+    const Id is_special{OpIEqual(U1[1], exponent, ConstU32(0xffU))};
+    const Id is_nan{OpINotEqual(U1[1], mantissa, u32_zero_value)};
+    const Id nan_payload{OpBitwiseOr(
+        U32[1], OpShiftRightLogical(U32[1], mantissa, ConstU32(13U)), ConstU32(0x0200U))};
+    const Id special_payload{OpSelect(U32[1], is_nan, nan_payload, u32_zero_value)};
+    const Id special_word{OpBitwiseOr(
+        U32[1], sign, OpBitwiseOr(U32[1], ConstU32(0x7c00U), special_payload))};
+    result = OpSelect(U32[1], is_special, special_word, result);
+
+    OpReturnValue(result);
+    OpFunctionEnd();
+    return func;
+}
+
+Id EmitContext::DefineFloat16ToFloat32() {
+    const Id func_type{TypeFunction(F32[1], U32[1])};
+    const Id func{OpFunction(F32[1], spv::FunctionControlMask::MaskNone, func_type)};
+    const Id value{OpFunctionParameter(U32[1])};
+    Name(func, "f16_bits_to_f32");
+    AddLabel();
+
+    const Id half{OpBitwiseAnd(U32[1], value, ConstU32(0xffffU))};
+    const Id sign{OpBitwiseAnd(U32[1], half, ConstU32(0x8000U))};
+    const Id sign32{OpShiftLeftLogical(U32[1], sign, ConstU32(16U))};
+    const Id exponent{OpBitFieldUExtract(U32[1], half, ConstU32(10U), ConstU32(5U))};
+    const Id mantissa{OpBitFieldUExtract(U32[1], half, u32_zero_value, ConstU32(10U))};
+
+    const Id normal_exponent{OpIAdd(U32[1], exponent, ConstU32(112U))};
+    const Id normal_bits{OpBitwiseOr(
+        U32[1], sign32,
+        OpBitwiseOr(U32[1], OpShiftLeftLogical(U32[1], normal_exponent, ConstU32(23U)),
+                    OpShiftLeftLogical(U32[1], mantissa, ConstU32(13U))))};
+    const Id normal{OpBitcast(F32[1], normal_bits)};
+
+    const Id subnormal_mantissa{OpConvertUToF(F32[1], mantissa)};
+    const Id subnormal_magnitude{
+        OpFMul(F32[1], subnormal_mantissa, ConstF32(1.0f / 16777216.0f))};
+    const Id negative{OpINotEqual(U1[1], sign, u32_zero_value)};
+    const Id subnormal{OpSelect(
+        F32[1], negative, OpFNegate(F32[1], subnormal_magnitude), subnormal_magnitude)};
+
+    const Id special_bits{OpBitwiseOr(
+        U32[1], sign32,
+        OpBitwiseOr(U32[1], ConstU32(0x7f800000U),
+                    OpShiftLeftLogical(U32[1], mantissa, ConstU32(13U))))};
+    const Id special{OpBitcast(F32[1], special_bits)};
+    const Id is_zero_exp{OpIEqual(U1[1], exponent, u32_zero_value)};
+    const Id is_special_exp{OpIEqual(U1[1], exponent, ConstU32(31U))};
+    const Id result{OpSelect(
+        F32[1], is_special_exp, special,
+        OpSelect(F32[1], is_zero_exp, subnormal, normal))};
+
+    OpReturnValue(result);
+    OpFunctionEnd();
+    return func;
+}
+
 Id EmitContext::DefineGetBdaPointer() {
     const auto caching_pagebits{Constant(U64, static_cast<u64>(profile.sparse_page_shift))};
     const auto caching_pagemask{
