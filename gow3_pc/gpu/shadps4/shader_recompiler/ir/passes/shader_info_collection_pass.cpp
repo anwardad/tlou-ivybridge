@@ -229,7 +229,7 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
     } else if (!profile.support_bda) {
         // Keep immediate ReadConst loads (they come from the flattened descriptor buffer), but
         // don't create a BDA page table or request a physical-storage-buffer shader path.
-        // Dynamic ReadConst is handled by EmitReadConst's explicit no-BDA fallback.
+        // Dynamic ReadConst currently returns zero in the no-BDA shader path, with a diagnostic.
         info.uses_dma = false;
     }
 
