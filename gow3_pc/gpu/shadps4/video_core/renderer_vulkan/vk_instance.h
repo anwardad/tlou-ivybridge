@@ -233,6 +233,11 @@ public:
         return storage_buffer16_bit_access;
     }
 
+    /// Core Vulkan feature used by the fixed-size descriptor-backed guest-memory fallback.
+    bool IsStorageBufferArrayDynamicIndexingSupported() const {
+        return features.shaderStorageBufferArrayDynamicIndexing;
+    }
+
     bool IsStorageImageReadWithoutFormatSupported() const {
         return features.shaderStorageImageReadWithoutFormat;
     }
