@@ -6649,6 +6649,7 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
     const bool compute_stage = stage.hw_stage == Shader::HwStage::Compute;
     ClothTrace(stage.pgm_hash, ~0u, 0, 0, false, compute_stage);
     for (u32 buffer_index = 0; buffer_index < stage.buffers.size(); ++buffer_index) {
+        const size_t descriptor_info_start = buffer_infos.size();
         const auto& desc = stage.buffers[buffer_index];
         const RingBinding* ring = num_ring_stages ? FindRingBinding(stage, buffer_index) : nullptr;
         if (!desc.IsSpecial() && !desc.is_written &&
@@ -6749,13 +6750,33 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
                 needs_barrier |= runtime.IsBufferAccessed(gds_buf, 0, gds_buf->SizeBytes());
             } else if (desc.buffer_type == Shader::BufferType::Flatbuf) {
                 auto& vk_buffer = buffer_cache.GetStreamBuffer();
-                const u32 ubo_size = stage.FlatUserData().size() * sizeof(u32);
-                if (FrameCapture::Active()) {
-                    FrameCapture::Buffer(stage.pgm_hash, binding.buffer, 0,
-                                         stage.FlatUserData().data(), ubo_size);
+                const auto flat_user_data = stage.FlatUserData();
+                const u32* flat_data = flat_user_data.data();
+                size_t flat_words = flat_user_data.size();
+                std::vector<u32> flat_with_dma_windows;
+                if (stage.uses_dma && !instance.IsDirectMemoryAccessSupported()) {
+                    // Match the constant offset embedded by DefineReadConst exactly: metadata is
+                    // appended after the stage's flattened user-data/resource table.
+                    const size_t metadata_base = flat_words;
+                    flat_with_dma_windows.assign(flat_user_data.begin(), flat_user_data.end());
+                    flat_with_dma_windows.resize(
+                        metadata_base + Shader::NUM_DMA_BUFFER_WINDOWS * 3U, 0U);
+                    for (u32 i = 0; i < dma_guest_windows.size(); ++i) {
+                        const auto& window = dma_guest_windows[i];
+                        const u64 address = window.guest_base;
+                        const size_t entry = metadata_base + i * 3U;
+                        flat_with_dma_windows[entry] = static_cast<u32>(address);
+                        flat_with_dma_windows[entry + 1U] = static_cast<u32>(address >> 32);
+                        flat_with_dma_windows[entry + 2U] = window.size;
+                    }
+                    flat_data = flat_with_dma_windows.data();
+                    flat_words = flat_with_dma_windows.size();
                 }
-                const u64 offset =
-                    vk_buffer.Copy(stage.FlatUserData().data(), ubo_size, alignment);
+                const u32 ubo_size = static_cast<u32>(flat_words * sizeof(u32));
+                if (FrameCapture::Active()) {
+                    FrameCapture::Buffer(stage.pgm_hash, binding.buffer, 0, flat_data, ubo_size);
+                }
+                const u64 offset = vk_buffer.Copy(flat_data, ubo_size, alignment);
                 if (LateConstantsEnabled()) {
                     NoteLateFlatCopy(vk_buffer, offset, stage, ubo_size, 0);
                 }
@@ -6785,6 +6806,16 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
             } else if (desc.buffer_type == Shader::BufferType::FaultBuffer) {
                 const auto* fault_buffer = buffer_cache.GetFaultBuffer();
                 buffer_infos.emplace_back(fault_buffer->Handle(), 0, fault_buffer->SizeBytes());
+            } else if (desc.buffer_type == Shader::BufferType::DmaBufferArray) {
+                const auto* dummy = buffer_cache.GetFaultBuffer();
+                for (u32 i = 0; i < Shader::NUM_DMA_BUFFER_WINDOWS; ++i) {
+                    if (i < dma_guest_windows.size()) {
+                        const auto& window = dma_guest_windows[i];
+                        buffer_infos.emplace_back(window.buffer->Handle(), window.offset, window.size);
+                    } else {
+                        buffer_infos.emplace_back(dummy->Handle(), 0, dummy->SizeBytes());
+                    }
+                }
             } else if (desc.buffer_type == Shader::BufferType::SharedMemory) {
                 auto& lds_buffer = buffer_cache.GetStreamBuffer();
                 const auto& cs_program = CsRegs();
@@ -7405,9 +7436,12 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
             set_write.dstSet = VK_NULL_HANDLE;
             set_write.dstBinding = binding.unified;
             set_write.dstArrayElement = 0;
-            set_write.descriptorCount = 1;
+            set_write.descriptorCount =
+                desc.buffer_type == Shader::BufferType::DmaBufferArray
+                    ? Shader::NUM_DMA_BUFFER_WINDOWS
+                    : 1U;
             set_write.descriptorType = descriptor_type;
-            set_write.pBufferInfo = &buffer_infos.back();
+            set_write.pBufferInfo = buffer_infos.data() + descriptor_info_start;
         }
         ++write_index;
         ++binding.unified;
