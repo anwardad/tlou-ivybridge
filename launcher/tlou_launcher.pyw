@@ -69,10 +69,10 @@ def resolution_label(size):
     gcd = math.gcd(width, height)
     return f"{width}x{height} ({width // gcd}:{height // gcd})"
 DEFAULT_SWITCHES = {"motion_blur": False, "job_sleep": True, "profile": False, "background_shaders": True,
-                    "pro_shadows": False, "ambient_half": True, "quarter_depth": True, "low_vram": "auto",
+                    "pro_shadows": False, "ambient_half": True, "quarter_depth": True, "low_vram": "on",
                     "volumetric_rays": False, "shader_prep": False}
-# Video memory (GOW3_LOW_VRAM, gpu/shadps4/video_core/renderer_vulkan/vk_low_vram.h): auto turns the
-# low video memory mode on for cards of 3 GB or less; 2-3 GB forces it, 4 GB or more turns it off.
+# Video memory: automatic mode deliberately stays off on integrated GPUs. This Ivy Bridge profile
+# defaults to the saving mode because the HD 4000 reports a small device-local heap.
 LOW_VRAM = {"vram_auto": "auto", "vram_low": "on", "vram_normal": "off"}
 DEFAULT_LANGUAGE = "en"
 # What Start-TLOU-Profile.cmd sets, for the "profiler" switch.
@@ -1843,7 +1843,7 @@ for _code, _value in SHADER_PREP_TEXT.items():
 # Video memory (LOW_VRAM): the label and its three choices.
 VRAM_TEXT = {
     "pt": ("Memória de vídeo", "Automático", "2-3 GB (modo econômico)", "4 GB ou mais"),
-    "en": ("Video memory", "Automatic", "2-3 GB (saving mode)", "4 GB or more"),
+    "en": ("Video memory", "Automatic", "Small / integrated GPU (saving mode)", "4 GB or more"),
     "es": ("Memoria de vídeo", "Automático", "2-3 GB (modo de ahorro)", "4 GB o más"),
     "fr": ("Mémoire vidéo", "Automatique", "2-3 Go (mode économe)", "4 Go ou plus"),
     "de": ("Videospeicher", "Automatisch", "2-3 GB (Sparmodus)", "4 GB oder mehr"),
@@ -1887,7 +1887,7 @@ QUALITY_TEXT = {
 for _code, (_label, _high, _low, _detail, _default) in QUALITY_TEXT.items():
     TEXTS[_code].update({"texture_quality": _label, "texture_high": _high, "texture_low": _low,
                          "detail_distance": _detail, "detail_default": _default})
-DETAIL_DISTANCES = ("150", "200", "300", "400")
+DETAIL_DISTANCES = ("25", "50", "75", "150", "200", "300", "400")
 # VSync (28 Nov 2026): the Vulkan present mode, one list entry each (gow3_graphics.h VsyncOnMode,
 # VsyncOffMode; vk_swapchain.cpp FindPresentMode). {entry: (vsync, ini key of that state's mode,
 # mode)}; a mode the GPU lacks falls back to Mailbox (off) or FIFO (on).
@@ -2070,10 +2070,10 @@ INFO_TEXT = {
         "pro_shadows": "Sun and light shadows at a higher resolution, as on a PS4 Pro: sharper and a little heavier.",
         "volumetric_rays": "Computes the sun's, moon's, spotlights' and flashlights' volumetric light from camera rays instead of the game's lines: no steps in the beams, no halo around characters and no boxes at openings. Not the PS4's look, and it costs a little more GPU time.",
         "extra_shadows": "Molotovs, burning barrels, kerosene lanterns and workbench lamps cast shadows on characters and the scene. Not the PS4's look, and it can cost GPU time in scenes with several of these lights. Also in Options > PC SETTINGS in the game.",
-        "vram": "For 2 or 3 GB graphics cards. Uses less video memory: smaller reserves, old textures dropped sooner and, when the card is full, data goes to system memory instead of closing the game. Automatic turns it on by itself on cards of up to 3 GB. Choosing 2-3 GB also unticks PS4 Pro shadows. Pair it with 1280x720 or 1600x900 (or an upscaler). It also loads saved shaders only when the game needs them instead of all of them at start: much less RAM.",
+        "vram": "For small or integrated graphics-memory heaps, including older integrated GPUs. Uses less video memory: smaller reserves, old textures dropped sooner and, when the card is full, data goes to system memory instead of closing the game. Automatic turns it on by itself on cards of up to 3 GB. Choosing 2-3 GB also unticks PS4 Pro shadows. Pair it with 1280x720 or 1600x900 (or an upscaler). It also loads saved shaders only when the game needs them instead of all of them at start: much less RAM.",
         "aniso": "Keeps textures sharp on surfaces seen at an angle, such as floors, roads and walls. Off: the game's own filtering. 16x is the sharpest and costs little GPU time on most cards. It can also be changed during play in Options > PC SETTINGS.",
-        "texture_quality": "Low stops loading the textures' high-resolution versions: blurrier surfaces, about 200 MB less video memory and less disk reading. It helps 2 GB cards and slow disks; the video memory mode does not turn it on by itself. It can also be changed during play in Options > PC SETTINGS.",
-        "detail_distance": "How far away objects and characters keep their detailed models instead of switching to simpler ones. 100%: the game's own distance. Higher makes distant scenery more detailed and costs some FPS. It can also be changed during play in Options > PC SETTINGS.",
+        "texture_quality": "Low stops loading the textures' high-resolution versions: blurrier surfaces, about 200 MB less video memory and less disk reading. It is the recommended starting point for this HD 4000 profile. It can also be changed during play in Options > PC SETTINGS."",
+        "detail_distance": "How far away objects and characters keep their detailed models instead of switching to simpler ones. 100% is the game's own distance; 50% switches to simpler models sooner, reducing geometry work but increasing visible LOD pop-in. It is not true world draw-distance culling. It can also be changed during play in Options > PC SETTINGS."",
     },
     "es": {
         "upscaler": "Dibuja la escena más pequeña y la amplía a la pantalla (FSR 3, DLSS en tarjetas NVIDIA RTX, XeSS o TAA). Desactivado: tamaño nativo.",
@@ -5530,10 +5530,10 @@ class Launcher(tk.Tk):
         self.aniso = tk.StringVar(value=key_for(self.aniso_labels, ini.get("anisotropic_filter"), self.t("aniso_off")))
         self.texture_labels = {self.t("texture_high"): "high", self.t("texture_low"): "low"}
         self.texture_quality = tk.StringVar(
-            value=key_for(self.texture_labels, ini.get("texture_quality"), self.t("texture_high")))
+            value=key_for(self.texture_labels, ini.get("texture_quality", "low"), self.t("texture_low")))
         self.detail_labels = {self.t("detail_default"): "100", **{d + "%": d for d in DETAIL_DISTANCES}}
         self.detail_distance = tk.StringVar(
-            value=key_for(self.detail_labels, ini.get("fade_distance"), self.t("detail_default")))
+            value=key_for(self.detail_labels, ini.get("fade_distance", "50"), "50%"))
 
         self.post_off = post_effects_off(ini, switches)
         if "post_effects_off" not in ini:
