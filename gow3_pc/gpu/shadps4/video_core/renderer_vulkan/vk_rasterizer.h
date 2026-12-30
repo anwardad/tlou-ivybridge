@@ -800,7 +800,7 @@ private:
     /// gow3 diagnostics: a resource-table walk faulted: the tables it read, now and 3 ms later.
     void ReportSrtFault(const Shader::Info& info);
     u64 srt_syncs = 0, srt_sync_reports = 0;
-    void SyncDmaMemory(const Shader::Info* stage);
+    void SyncDmaMemory(const Shader::Info* stage, bool append = false);
     /// VS of the draw whose dynamic state is being set (diagnostic overrides).
     mutable u32 dynamic_vs_hash = 0;
     /// gow3 21 Oct 2026: its pixel shader (GOW3_DEPTH_PROBE_FILE shader filter).
