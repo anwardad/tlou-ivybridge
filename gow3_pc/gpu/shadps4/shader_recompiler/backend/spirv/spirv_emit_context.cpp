@@ -125,9 +125,7 @@ void EmitContext::DefineArithmeticTypes() {
     S32[1] = Name(TypeSInt(32), "i32_id");
     U32[1] = Name(TypeUInt(32), "u32_id");
     if (info.uses_fp16) {
-        // This port only needs half floats for conversion/bitcast instructions. When shaderFloat16
-        // is absent, represent the decoded value as float32 and use pack/unpack instructions.
-        F16[1] = profile.support_float16 ? Name(TypeFloat(16), "f16_id") : F32[1];
+        F16[1] = Name(TypeFloat(16), "f16_id");
     }
     if (info.uses_fp64) {
         F64[1] = Name(TypeFloat(64), "f64_id");
@@ -149,9 +147,7 @@ void EmitContext::DefineArithmeticTypes() {
     for (u32 i = 2; i <= 4; i++) {
         F32[i] = Name(TypeVector(F32[1], i), fmt::format("f32vec{}_id", i));
         if (info.uses_fp16) {
-            F16[i] = profile.support_float16
-                         ? Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i))
-                         : F32[i];
+            F16[i] = Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i));
         }
         if (info.uses_fp64) {
             F64[i] = Name(TypeVector(F64[1], i), fmt::format("f64vec{}_id", i));
