@@ -19,6 +19,8 @@ namespace Shader {
 static constexpr u32 NUM_USER_DATA_REGS = 16;
 static constexpr u32 NUM_IMAGES = 64;
 static constexpr u32 NUM_BUFFERS = 40;
+/// Fixed descriptor-array size for the no-BDA guest-memory fallback.
+static constexpr u32 NUM_DMA_BUFFER_WINDOWS = 8;
 static constexpr u32 NUM_SAMPLERS = 16;
 static constexpr u32 NUM_FMASKS = 8;
 
@@ -100,6 +102,7 @@ enum class BufferType : u8 {
     GdsBuffer,
     SharedMemory,
     ClipPlanes,
+    DmaBufferArray,
 };
 
 /// gow3 20 Oct 2026: set by the renderer: the bytes of [address, address + size) that are mapped
