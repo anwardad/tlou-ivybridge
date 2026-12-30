@@ -122,7 +122,7 @@ enum {
     GOW3_PC_DISPLAY_MODE, GOW3_PC_VSYNC, GOW3_PC_FPS_LIMIT, GOW3_PC_ANTI_ALIASING, GOW3_PC_SHARPENING,
     GOW3_PC_PERF_OVERLAY, GOW3_PC_MOUSE_SENS, GOW3_PC_MOUSE_AIM_SENS, GOW3_PC_MOUSE_SCOPE_ON, GOW3_PC_MOUSE_SCOPE_SENS, GOW3_PC_MOUSE_VERTICAL,
     GOW3_PC_MOUSE_INVERT, GOW3_PC_VIBRATION, GOW3_PC_ANISOTROPIC_FILTER, GOW3_PC_FIRE_SHADOWS,
-    /* Texture quality (list: 0 Low, 1 High) and object detail distance (percent, 100-400). */
+    /* Texture quality (list: 0 Low, 1 High) and object detail distance (percent, 25-400). */
     GOW3_PC_TEXTURE_QUALITY, GOW3_PC_DETAIL_DISTANCE,
     /* Joel's volumetric flashlight (list: 0 Off, 1 Low, 2 Medium, 3 High). */
     GOW3_PC_VOLUMETRIC_FLASHLIGHT,
