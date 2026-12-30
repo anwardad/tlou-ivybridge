@@ -121,7 +121,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         return;
     }
     if (key == "fade_distance") {
-        v.fade_distance = std::clamp(i, 100, 400);
+        v.fade_distance = std::clamp(i, 25, 400);
         return;
     }
     if (key == "texture_quality") {
@@ -825,7 +825,7 @@ extern "C" void gow3gpu_pc_setting_set(int setting, int value) {
     case GOW3_PC_SHARPENING: s.rcas_strength = std::clamp(value, 0, 100); break;
     case GOW3_PC_FIRE_SHADOWS: s.fire_shadows = value == 1; break;
     case GOW3_PC_TEXTURE_QUALITY: s.texture_quality = value == 0 ? 1 : 0; break;
-    case GOW3_PC_DETAIL_DISTANCE: s.fade_distance = std::clamp(value, 100, 400); break;
+    case GOW3_PC_DETAIL_DISTANCE: s.fade_distance = std::clamp(value, 25, 400); break;
     case GOW3_PC_VOLUMETRIC_FLASHLIGHT: s.volumetric_flashlight_level = std::clamp(value, 0, 3); break;
     case GOW3_PC_PERF_OVERLAY: s.show_fps = value != 0; break;
     case GOW3_PC_MOUSE_SENS: s.mouse_sens = std::clamp(value, 10, 500) / 100.0f; controls = true; break;
