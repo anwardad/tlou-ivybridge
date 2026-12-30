@@ -1230,6 +1230,11 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
     }
     const bool vertex_pipeline_stage =
         program.info.sw_stage != SwStage::Fragment && program.info.sw_stage != SwStage::Compute;
+    const bool supports_stage_stores_and_atomics =
+        program.info.sw_stage == SwStage::Fragment
+            ? profile.supports_fragment_stores_and_atomics
+            : program.info.sw_stage == SwStage::Compute ||
+                  profile.supports_vertex_pipeline_stores_and_atomics;
     if (!profile.supports_storage_image_multisample) {
         for (const auto& image : program.info.images) {
             if (image.is_written &&
@@ -1243,7 +1248,7 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
             }
         }
     }
-    if (vertex_pipeline_stage && !profile.supports_vertex_pipeline_stores_and_atomics) {
+    if (!supports_stage_stores_and_atomics) {
         bool writes_storage = false;
         for (const auto& buffer : program.info.buffers) {
             writes_storage |= buffer.is_written;
