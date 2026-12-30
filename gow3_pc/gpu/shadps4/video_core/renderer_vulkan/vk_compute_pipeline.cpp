@@ -44,7 +44,9 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
         bindings.push_back({
             .binding = binding++,
             .descriptorType = BufferDescriptorType(buffer),
-            .descriptorCount = 1,
+            .descriptorCount = buffer.buffer_type == Shader::BufferType::DmaBufferArray
+                                   ? Shader::NUM_DMA_BUFFER_WINDOWS
+                                   : 1U,
             .stageFlags = vk::ShaderStageFlagBits::eCompute,
         });
     }
