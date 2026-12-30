@@ -1193,7 +1193,9 @@ void EmitContext::DefineSharedMemory() {
         return std::make_tuple(variable, element_pointer, pointer);
     };
     std::tie(shared_memory_u16, shared_u16, shared_memory_u16_type) =
-        make_type(IR::Type::U16, U16, 2u, "shared_mem_u16");
+        profile.support_int16
+            ? make_type(IR::Type::U16, U16, 2u, "shared_mem_u16")
+            : make_type(IR::Type::U16, U32[1], 4u, "shared_mem_u16_dword_view");
     std::tie(shared_memory_u32, shared_u32, shared_memory_u32_type) =
         make_type(IR::Type::U32, U32[1], 4u, "shared_mem_u32");
     std::tie(shared_memory_u64, shared_u64, shared_memory_u64_type) =
