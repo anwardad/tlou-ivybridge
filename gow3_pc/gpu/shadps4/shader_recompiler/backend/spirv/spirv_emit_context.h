@@ -311,6 +311,7 @@ public:
     Id shared_memory_u16{};
     Id shared_memory_u32{};
     Id shared_memory_u64{};
+    bool shared_u16_dword_view{};
 
     Id shared_memory_u16_type{};
     Id shared_memory_u32_type{};
