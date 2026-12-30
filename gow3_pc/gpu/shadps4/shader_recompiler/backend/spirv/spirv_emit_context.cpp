@@ -1393,16 +1393,69 @@ Id EmitContext::DefineReadConst(bool dynamic) {
     AddLabel();
 
     if (!profile.support_bda) {
-        // Immediate ReadConst values were flattened by the CPU-side SRT walker. There is no
-        // descriptor-backed implementation yet for per-invocation dynamic guest pointers.
-        if (dynamic) {
-            LOG_WARNING(Render_Recompiler,
-                        "Shader {:#x} has a dynamic guest-memory read but this device lacks BDA; "
-                        "the current compatibility fallback returns zero for that read",
-                        info.pgm_hash);
+        if (!dynamic) {
+            OpReturnValue(EmitFlatbufferLoad(flatbuf_offset));
+            OpFunctionEnd();
+            return func;
         }
-        const Id fallback = dynamic ? u32_zero_value : EmitFlatbufferLoad(flatbuf_offset);
-        OpReturnValue(fallback);
+
+        // The CPU binds up to NUM_DMA_BUFFER_WINDOWS guest-memory ranges as ordinary storage
+        // descriptors and appends their guest base/size records to the Flatbuf descriptor:
+        // [base low, base high, byte size] for each slot. Keep all address math in 32-bit words
+        // so this path does not require shaderInt64 or PhysicalStorageBufferAddresses.
+        const u32 metadata_base = static_cast<u32>(info.flattened_ud_buf.size());
+        const Id base_lo = OpCompositeExtract(U32[1], base, 0U);
+        const Id base_hi = OpCompositeExtract(U32[1], base, 1U);
+        const Id offset_bytes = OpShiftLeftLogical(U32[1], offset, ConstU32(2U));
+        const Id address_lo = OpIAdd(U32[1], base_lo, offset_bytes);
+        const Id address_carry = OpULessThan(U1[1], address_lo, base_lo);
+        const Id address_hi = OpIAdd(
+            U32[1], base_hi,
+            OpSelect(U32[1], address_carry, u32_one_value, u32_zero_value));
+
+        Id found = false_value;
+        Id found_index = u32_zero_value;
+        Id found_offset = u32_zero_value;
+        for (u32 i = 0; i < NUM_DMA_BUFFER_WINDOWS; ++i) {
+            const u32 entry = metadata_base + i * 3U;
+            const Id range_lo = EmitFlatbufferLoad(ConstU32(entry));
+            const Id range_hi = EmitFlatbufferLoad(ConstU32(entry + 1U));
+            const Id range_size = EmitFlatbufferLoad(ConstU32(entry + 2U));
+            const Id relative_lo = OpISub(U32[1], address_lo, range_lo);
+            const Id borrow = OpULessThan(U1[1], address_lo, range_lo);
+            const Id relative_hi = OpISub(
+                U32[1], OpISub(U32[1], address_hi, range_hi),
+                OpSelect(U32[1], borrow, u32_one_value, u32_zero_value));
+            const Id same_high_word = OpIEqual(U1[1], relative_hi, u32_zero_value);
+            const Id within_range = OpULessThan(U1[1], relative_lo, range_size);
+            const Id nonempty = OpINotEqual(U1[1], range_size, u32_zero_value);
+            const Id in_range = OpLogicalAnd(
+                U1[1], nonempty, OpLogicalAnd(U1[1], same_high_word, within_range));
+            found_index = OpSelect(U32[1], in_range, ConstU32(i), found_index);
+            found_offset = OpSelect(
+                U32[1], in_range,
+                OpShiftRightLogical(U32[1], relative_lo, ConstU32(2U)), found_offset);
+            found = OpLogicalOr(U1[1], found, in_range);
+        }
+
+        const Id available_label = OpLabel();
+        const Id fallback_label = OpLabel();
+        const Id merge_label = OpLabel();
+        OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
+        OpBranchConditional(found, available_label, fallback_label);
+
+        AddLabel(available_label);
+        const Id pointer = OpAccessChain(dma_buffer_element_pointer_type, dma_buffer_array,
+                                         found_index, u32_zero_value, found_offset);
+        const Id loaded = OpLoad(U32[1], pointer);
+        OpBranch(merge_label);
+
+        AddLabel(fallback_label);
+        OpBranch(merge_label);
+
+        AddLabel(merge_label);
+        const Id result{OpPhi(U32[1], loaded, available_label, u32_zero_value, fallback_label)};
+        OpReturnValue(result);
         OpFunctionEnd();
         return func;
     }
