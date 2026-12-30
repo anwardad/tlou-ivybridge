@@ -168,6 +168,7 @@ jobs:
           cat > "$RUNNER_TEMP/smoke.sh" <<'SMOKE'
           set -e
           cd dist/TLOU-Remastered-linux
+          python/bin/python3 -m py_compile launcher/tlou_launcher.pyw && echo "launcher syntax ok"
           python/bin/python3 -c "import tkinter, PIL, ssl, sqlite3; print('python', tkinter.TkVersion, PIL.__version__)"
           PYTHONPATH=gow3_pc/out/pydeps python/bin/python3 -c "import iced_x86; print('iced_x86 ok')"
           python/bin/python3 tools/run_game.py --help > /dev/null && echo "run_game.py ok"
