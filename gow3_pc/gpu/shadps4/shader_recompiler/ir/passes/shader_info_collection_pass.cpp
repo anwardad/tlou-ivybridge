@@ -12,6 +12,13 @@ void Visit(Info& info, const IR::Inst& inst) {
     if (inst.Type() == IR::Type::U64) {
         info.uses_int64 = true;
     }
+    for (size_t i = 0; i < inst.NumArgs(); ++i) {
+        const auto& arg = inst.Arg(i);
+        if (arg.Type() == IR::Type::U64 ||
+            (arg.TryInst() && arg.TryInst()->Type() == IR::Type::U64)) {
+            info.uses_int64 = true;
+        }
+    }
     switch (inst.GetOpcode()) {
     case IR::Opcode::GetAttribute:
     case IR::Opcode::GetAttributeU1:
@@ -226,7 +233,8 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
         info.uses_dma = false;
     }
 
-    info.uses_int64 |= True(info.shared_types & IR::Type::U64);
+    info.uses_int64 |= True(info.shared_types & IR::Type::U64) ||
+                       info.uses_buffer_int64_atomics || info.uses_shared_int64_atomics;
     for (const auto& buffer : info.buffers) {
         info.uses_int64 |= True(buffer.used_types & IR::Type::U64);
     }
