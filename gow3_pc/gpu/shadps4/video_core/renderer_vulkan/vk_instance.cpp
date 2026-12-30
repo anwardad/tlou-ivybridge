@@ -964,6 +964,9 @@ bool Instance::CreateDevice() {
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     storage_buffer8_bit_access = vk12_features.storageBuffer8BitAccess;
     storage_buffer16_bit_access = vk11_features.storageBuffer16BitAccess;
+    ASSERT_MSG(IsDirectMemoryAccessSupported() || features.shaderStorageBufferArrayDynamicIndexing,
+               "Guest-memory fallback requires shaderStorageBufferArrayDynamicIndexing when "
+               "buffer device address and sparse buffer residency are unavailable");
     // gow3: DLSS (optional bridge DLL) needs its own device extensions on NVIDIA GPUs.
     std::vector<const char*> dlss_extensions;
     if (Dlss* dlss = Dlss::Get()) {
@@ -1029,6 +1032,8 @@ bool Instance::CreateDevice() {
                 // gow3: required by the FSR 3 accumulate shaders (vk_temporal_upscaler).
                 .shaderStorageImageWriteWithoutFormat =
                     features.shaderStorageImageWriteWithoutFormat,
+                .shaderStorageBufferArrayDynamicIndexing =
+                    features.shaderStorageBufferArrayDynamicIndexing,
                 .shaderClipDistance = features.shaderClipDistance,
                 .shaderFloat64 = features.shaderFloat64,
                 .shaderInt64 = features.shaderInt64,
