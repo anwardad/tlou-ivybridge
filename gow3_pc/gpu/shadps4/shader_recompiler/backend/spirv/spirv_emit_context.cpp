@@ -1451,12 +1451,20 @@ Id EmitContext::DefineReadConst(bool dynamic) {
         for (u32 i = 0; i < NUM_DMA_BUFFER_WINDOWS; ++i) {
             const Id is_slot = OpIEqual(U1[1], found_index, ConstU32(i));
             const Id use_slot = OpLogicalAnd(U1[1], found, is_slot);
-            const Id safe_offset =
-                OpSelect(U32[1], use_slot, found_offset, u32_zero_value);
+            const Id check_label = OpLabel();
+            const Id load_label = OpLabel();
+            const Id merge_label = OpLabel();
+            OpBranch(check_label);
+            AddLabel(check_label);
+            OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
+            OpBranchConditional(use_slot, load_label, merge_label);
+            AddLabel(load_label);
             const Id pointer = OpAccessChain(dma_buffer_element_pointer_type, dma_buffer_array,
-                                             ConstU32(i), u32_zero_value, safe_offset);
+                                             ConstU32(i), u32_zero_value, found_offset);
             const Id loaded = OpLoad(U32[1], pointer);
-            result = OpSelect(U32[1], use_slot, loaded, result);
+            OpBranch(merge_label);
+            AddLabel(merge_label);
+            result = OpPhi(U32[1], loaded, load_label, result, check_label);
         }
         OpReturnValue(result);
         OpFunctionEnd();
