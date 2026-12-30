@@ -187,6 +187,16 @@ public:
         return IsBufferDeviceAddressSupported() && IsSparseBufferBindingSupported();
     }
 
+    /// Returns whether vertex/tessellation/geometry shaders may access storage buffers atomically.
+    bool IsVertexPipelineStoresAndAtomicsSupported() const {
+        return features.vertexPipelineStoresAndAtomics;
+    }
+
+    /// Returns whether fragment shaders may access storage buffers atomically.
+    bool IsFragmentStoresAndAtomicsSupported() const {
+        return features.fragmentStoresAndAtomics;
+    }
+
     /// Returns true if 16-bit floats are supported in shaders
     bool IsShaderFloat16Supported() const {
         return vk12_features.shaderFloat16;
