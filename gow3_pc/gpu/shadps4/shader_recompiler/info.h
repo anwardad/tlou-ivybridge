@@ -186,6 +186,8 @@ struct Info : InfoPersistent {
     bool reads_flat_tables{};
     bool uses_fp16{};
     bool uses_fp64{};
+    /// Transient: whether this shader's IR or resources actually require 64-bit integers.
+    bool uses_int64{};
     bool uses_pack_10_11_11{};
     bool uses_unpack_10_11_11{};
     bool uses_buffer_int64_atomics{};
