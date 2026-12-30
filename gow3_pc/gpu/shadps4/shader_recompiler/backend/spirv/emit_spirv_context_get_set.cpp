@@ -515,7 +515,7 @@ static void StorePackedBufferPart(EmitContext& ctx, const auto& spv_buffer, Id a
     ASSERT_MSG(stage_supports_atomics,
                "Shader {:#x} needs a packed {}-bit storage-buffer write in stage {}, but this "
                "Vulkan device does not support stores/atomics in that stage",
-               ctx.info.pgm_hash, bit_width, ctx.sw_stage);
+               ctx.info.pgm_hash, bit_width, u32(ctx.sw_stage));
 
     const Id index{ctx.OpShiftRightLogical(ctx.U32[1], address,
                                            ctx.ConstU32(2U - address_shift))};
