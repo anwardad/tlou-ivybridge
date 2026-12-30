@@ -112,10 +112,22 @@ Id EmitConvertU32U64(EmitContext& ctx, Id value) {
 }
 
 Id EmitConvertF16F32(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_float16) {
+        // Round to the nearest representable half, then keep that exact value in a float32
+        // register. GLSL.std.450 pack/unpack do not require shaderFloat16.
+        const Id pair{ctx.OpCompositeConstruct(ctx.F32[2], value, ctx.f32_zero_value)};
+        const Id packed{ctx.OpPackHalf2x16(ctx.U32[1], pair)};
+        const Id unpacked{ctx.OpUnpackHalf2x16(ctx.F32[2], packed)};
+        return ctx.OpCompositeExtract(ctx.F32[1], unpacked, 0);
+    }
     return ctx.OpFConvert(ctx.F16[1], value);
 }
 
 Id EmitConvertF32F16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_float16) {
+        // F16 values are already represented as exactly-representable float32 values.
+        return value;
+    }
     return ctx.OpFConvert(ctx.F32[1], value);
 }
 
