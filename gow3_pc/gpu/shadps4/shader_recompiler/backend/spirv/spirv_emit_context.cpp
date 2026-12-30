@@ -949,6 +949,26 @@ void EmitContext::DefineBuffers() {
         // Define aliases depending on the shader usage.
         auto& spv_buffer = buffers.emplace_back(binding.buffer++, desc.buffer_type);
         define_uniform = desc.IsUniform();
+        if (desc.buffer_type == BufferType::DmaBufferArray) {
+            // A fixed array of StorageBuffer descriptors needs only the core
+            // shaderStorageBufferArrayDynamicIndexing feature, not descriptor indexing or BDA.
+            const Id words = TypeRuntimeArray(U32[1]);
+            Decorate(words, spv::Decoration::ArrayStride, 4U);
+            const Id block = TypeStruct(words);
+            Decorate(block, spv::Decoration::Block);
+            MemberDecorate(block, 0U, spv::Decoration::Offset, 0U);
+            const Id descriptor_array = TypeArray(block, ConstU32(NUM_DMA_BUFFER_WINDOWS));
+            const Id array_pointer = TypePointer(spv::StorageClass::StorageBuffer, descriptor_array);
+            dma_buffer_array = AddGlobalVariable(array_pointer, spv::StorageClass::StorageBuffer);
+            Decorate(dma_buffer_array, spv::Decoration::Binding, binding.unified);
+            Decorate(dma_buffer_array, spv::Decoration::DescriptorSet, 0U);
+            Name(dma_buffer_array, "guest_memory_windows");
+            interfaces.push_back(dma_buffer_array);
+            dma_buffer_element_pointer_type =
+                TypePointer(spv::StorageClass::StorageBuffer, U32[1]);
+            ++binding.unified;
+            continue;
+        }
         // A constant buffer has dword views only (8 and 16-bit ones in a uniform block would need
         // another device feature): EmitLoadBufferU8/U16 take their bits out of a dword there.
         const bool dwords_only = define_uniform && desc.buffer_type == BufferType::Guest;
