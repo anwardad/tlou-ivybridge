@@ -71,6 +71,8 @@ struct Profile {
     bool support_storage_buffer16 : 1 {};
     /// Both formatless storage-image reads and writes are supported by the device.
     bool supports_formatless_storage_images : 1 {};
+    /// Vulkan 1.3 fragment demote support; otherwise discard is lowered to OpKill.
+    bool supports_shader_demote_to_helper_invocation : 1 {};
 
     bool operator==(const Profile&) const = default;
 };

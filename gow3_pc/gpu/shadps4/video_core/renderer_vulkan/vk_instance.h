@@ -250,6 +250,13 @@ public:
         return features.shaderStorageImageMultisample;
     }
 
+    /// Core Vulkan 1.3 feature, queried and enabled in the Vulkan 1.3 feature chain.
+    /// Vulkan 1.2 EXT support is deliberately not assumed; those devices use OpKill fallback.
+    bool IsShaderDemoteToHelperInvocationSupported() const {
+        return properties.apiVersion >= VK_API_VERSION_1_3 &&
+               vk13_features.shaderDemoteToHelperInvocation;
+    }
+
     /// Returns true if VK_KHR_maintenance8 is supported
     bool IsMaintenance8Supported() const {
         return maintenance_8;

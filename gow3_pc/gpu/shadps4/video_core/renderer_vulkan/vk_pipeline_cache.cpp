@@ -533,8 +533,12 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .supports_formatless_storage_images =
             instance.IsStorageImageReadWithoutFormatSupported() &&
             instance.IsStorageImageWriteWithoutFormatSupported(),
+        .supports_shader_demote_to_helper_invocation =
+            instance.IsShaderDemoteToHelperInvocationSupported(),
     };
-    static_assert(sizeof(Shader::Profile) == 64, "the stored cache profile changed size");
+    // The extra profile bit changes the stored cache profile size, so pre-fallback shader
+    // binaries cannot be mistaken for shaders that use OpKill on devices without demote support.
+    static_assert(sizeof(Shader::Profile) == 68, "the stored cache profile changed size");
     // gow3 10 Nov 2026 (WorkgroupSplit, shader_recompiler/runtime_info.h): before any shader is
     // compiled or loaded. GOW3_WORKGROUP_SPLIT=0: off, =1: on for every driver.
     // gow3 11 Nov 2026 (UniformBarrierPass): on Intel's Windows driver; GOW3_UNIFORM_BARRIERS=1/0
