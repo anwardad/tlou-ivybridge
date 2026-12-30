@@ -1441,23 +1441,22 @@ Id EmitContext::DefineReadConst(bool dynamic) {
             found = OpLogicalOr(U1[1], found, in_range);
         }
 
-        const Id available_label = OpLabel();
-        const Id fallback_label = OpLabel();
-        const Id merge_label = OpLabel();
-        OpSelectionMerge(merge_label, spv::SelectionControlMask::MaskNone);
-        OpBranchConditional(found, available_label, fallback_label);
-
-        AddLabel(available_label);
-        const Id pointer = OpAccessChain(dma_buffer_element_pointer_type, dma_buffer_array,
-                                         found_index, u32_zero_value, found_offset);
-        const Id loaded = OpLoad(U32[1], pointer);
-        OpBranch(merge_label);
-
-        AddLabel(fallback_label);
-        OpBranch(merge_label);
-
-        AddLabel(merge_label);
-        const Id result{OpPhi(U32[1], loaded, available_label, u32_zero_value, fallback_label)};
+        // Do not dynamically index the descriptor array: this address can differ per
+        // invocation, and some Vulkan 1.2 devices (including this HD 4000) lack
+        // shaderStorageBufferArrayNonUniformIndexing. Access each slot with a constant
+        // descriptor index, then select the matching word. The nonmatching reads use word 0,
+        // which is valid for both mapped windows and the 4-byte dummy descriptors.
+        Id result = u32_zero_value;
+        for (u32 i = 0; i < NUM_DMA_BUFFER_WINDOWS; ++i) {
+            const Id is_slot = OpIEqual(U1[1], found_index, ConstU32(i));
+            const Id use_slot = OpLogicalAnd(U1[1], found, is_slot);
+            const Id safe_offset =
+                OpSelect(U32[1], use_slot, found_offset, u32_zero_value);
+            const Id pointer = OpAccessChain(dma_buffer_element_pointer_type, dma_buffer_array,
+                                             ConstU32(i), u32_zero_value, safe_offset);
+            const Id loaded = OpLoad(U32[1], pointer);
+            result = OpSelect(U32[1], use_slot, loaded, result);
+        }
         OpReturnValue(result);
         OpFunctionEnd();
         return func;
