@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/9mnjjezcNj)
 <br>
 ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
-![Vulkan](https://img.shields.io/badge/Vulkan-1.3-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
+![Vulkan](https://img.shields.io/badge/Vulkan-1.2%2B-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-555?style=for-the-badge)](LICENSE)
 
 <a href="https://recomplauncher.com/game/tlou-remastered-pc"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
@@ -209,9 +209,10 @@ the update recompiles the materials' shaders once.
   [Sandy Bridge fork by vitolasanha](https://github.com/vitolasanha/tlou-remastered-pc-sandy-bridge-fix);
   `TLOU_ISA_REWRITE=auto|force|off`, default auto). The first start on such a CPU takes a little
   longer. Sandy Bridge's integrated graphics have no Vulkan, so a graphics card is needed there.
-- A graphics card or integrated GPU with Vulkan 1.3 and a current driver. Intel's integrated
-  graphics from the 6th generation (Skylake) on reach Vulkan 1.3 only with Intel's own current
-  driver; a laptop maker's older driver can stop at 1.2.
+- A graphics card or integrated GPU with Vulkan 1.2 and the `VK_KHR_dynamic_rendering`,
+  `VK_KHR_synchronization2` and `VK_KHR_maintenance4` extensions enabled by a current driver.
+  This compatibility branch lowers the API baseline to 1.2; GPUs missing other required features
+  (notably buffer device address) still need a working fallback and may not be fully supported yet.
 - Video memory: 4 GB or more is comfortable at 1080p. Cards of 2 or 3 GB get the launcher's
   **Video memory: 2-3 GB (saving mode)** automatically (`GOW3_LOW_VRAM`): smaller reserves, old
   textures dropped sooner and, when the card is full, data in system memory instead of a crash.
