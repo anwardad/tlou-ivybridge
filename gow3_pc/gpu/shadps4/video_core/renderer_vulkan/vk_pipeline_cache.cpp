@@ -524,6 +524,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .static_vertex_input = !instance_.IsVertexInputDynamicState(),
         .support_bda = instance_.IsDirectMemoryAccessSupported(),
         .bda_compatibility_profile = true,
+        .supports_vertex_pipeline_stores_and_atomics =
+            instance.IsVertexPipelineStoresAndAtomicsSupported(),
+        .supports_fragment_stores_and_atomics =
+            instance.IsFragmentStoresAndAtomicsSupported(),
     };
     static_assert(sizeof(Shader::Profile) == 64, "the stored cache profile changed size");
     // gow3 10 Nov 2026 (WorkgroupSplit, shader_recompiler/runtime_info.h): before any shader is
