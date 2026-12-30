@@ -184,7 +184,9 @@ public:
 
     /// Direct access to guest GPU memory requires both BDA and sparse buffer residency.
     bool IsDirectMemoryAccessSupported() const {
-        return IsBufferDeviceAddressSupported() && IsSparseBufferBindingSupported();
+        // The shader-side page table and physical pointers use 64-bit integer values too.
+        return IsBufferDeviceAddressSupported() && IsSparseBufferBindingSupported() &&
+               IsShaderInt64Supported();
     }
 
     /// Returns whether vertex/tessellation/geometry shaders may access storage buffers atomically.
