@@ -62,7 +62,7 @@ struct Profile {
     // These flags share the old trailing bool byte so serialized profiles remain 64 bytes.
     bool static_vertex_input : 1 {};
     bool support_bda : 1 {};
-    // Force old shader caches to be rebuilt with the BDA-aware lowering.
+    // Salt shader caches for the direct-BDA versus descriptor-backed guest-memory lowering.
     bool bda_compatibility_profile : 1 {};
     /// 32-bit atomic fallback is legal in these graphics stages.
     bool supports_vertex_pipeline_stores_and_atomics : 1 {};
