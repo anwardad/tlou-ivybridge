@@ -233,6 +233,10 @@ public:
         return storage_buffer16_bit_access;
     }
 
+    bool IsStorageImageReadWithoutFormatSupported() const {
+        return features.shaderStorageImageReadWithoutFormat;
+    }
+
     /// Returns true if VK_KHR_maintenance8 is supported
     bool IsMaintenance8Supported() const {
         return maintenance_8;
