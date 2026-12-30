@@ -125,7 +125,9 @@ void EmitContext::DefineArithmeticTypes() {
     S32[1] = Name(TypeSInt(32), "i32_id");
     U32[1] = Name(TypeUInt(32), "u32_id");
     if (info.uses_fp16) {
-        F16[1] = Name(TypeFloat(16), "f16_id");
+        // Vulkan devices without shaderFloat16 keep half values in float32 registers.
+        // emit_spirv_convert.cpp rounds through PackHalf2x16/UnpackHalf2x16 at conversion points.
+        F16[1] = profile.support_float16 ? Name(TypeFloat(16), "f16_id") : F32[1];
     }
     if (info.uses_fp64) {
         F64[1] = Name(TypeFloat(64), "f64_id");
@@ -147,7 +149,9 @@ void EmitContext::DefineArithmeticTypes() {
     for (u32 i = 2; i <= 4; i++) {
         F32[i] = Name(TypeVector(F32[1], i), fmt::format("f32vec{}_id", i));
         if (info.uses_fp16) {
-            F16[i] = Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i));
+            F16[i] = profile.support_float16
+                         ? Name(TypeVector(F16[1], i), fmt::format("f16vec{}_id", i))
+                         : F32[i];
         }
         if (info.uses_fp64) {
             F64[i] = Name(TypeVector(F64[1], i), fmt::format("f64vec{}_id", i));
