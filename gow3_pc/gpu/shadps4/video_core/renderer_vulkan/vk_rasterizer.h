@@ -545,8 +545,10 @@ private:
     std::array<RenderTargetInfo, AmdGpu::NUM_COLOR_BUFFERS> cb_descs;
     std::pair<VideoCore::ImageId, VideoCore::TextureCache::ImageDesc> db_desc;
     boost::container::static_vector<vk::DescriptorImageInfo, Shader::NUM_IMAGES> image_infos;
+    // A graphics pipeline may carry a descriptor-backed DMA array in several shader stages.
+    // Reserve the normal buffer budget plus one eight-entry array for each possible stage.
     boost::container::static_vector<vk::DescriptorBufferInfo,
-                                     Shader::NUM_BUFFERS + Shader::NUM_DMA_BUFFER_WINDOWS>
+                                     Shader::NUM_BUFFERS + Shader::NUM_DMA_BUFFER_WINDOWS * 8>
         buffer_infos;
     boost::container::static_vector<VideoCore::ImageId, Shader::NUM_IMAGES> bound_images;
     struct BoundBuffer {
