@@ -69,6 +69,7 @@ struct Profile {
     bool supports_fragment_stores_and_atomics : 1 {};
     bool support_storage_buffer8 : 1 {};
     bool support_storage_buffer16 : 1 {};
+    bool supports_storage_image_read_without_format : 1 {};
 
     bool operator==(const Profile&) const = default;
 };
