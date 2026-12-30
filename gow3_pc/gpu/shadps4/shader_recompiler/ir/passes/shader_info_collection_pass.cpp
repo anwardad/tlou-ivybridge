@@ -226,11 +226,6 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
     if (!EmulatorSettings.IsDirectMemoryAccessEnabled()) {
         info.uses_dma = false;
         info.readconst_types = Info::ReadConstType::None;
-    } else if (!profile.support_bda) {
-        // Keep immediate ReadConst loads (they come from the flattened descriptor buffer), but
-        // don't create a BDA page table or request a physical-storage-buffer shader path.
-        // Dynamic ReadConst currently returns zero in the no-BDA shader path, with a diagnostic.
-        info.uses_dma = false;
     }
 
     info.uses_int64 |= True(info.shared_types & IR::Type::U64) ||
@@ -240,17 +235,27 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
     }
 
     if (info.uses_dma) {
-        info.buffers.push_back({
-            .used_types = IR::Type::U64,
-            .buffer_type = BufferType::BdaPagetable,
-            .is_written = true,
-        });
-        info.buffers.push_back({
-            .used_types = IR::Type::U32,
-            .buffer_type = BufferType::FaultBuffer,
-            .is_written = true,
-        });
-        LOG_ERROR(Render, "Enabling DMA for shader {:#x}", info.pgm_hash);
+        if (profile.support_bda) {
+            info.buffers.push_back({
+                .used_types = IR::Type::U64,
+                .buffer_type = BufferType::BdaPagetable,
+                .is_written = true,
+            });
+            info.buffers.push_back({
+                .used_types = IR::Type::U32,
+                .buffer_type = BufferType::FaultBuffer,
+                .is_written = true,
+            });
+        } else {
+            // A fixed array of ordinary storage-buffer descriptors replaces the physical BDA
+            // page table on devices without buffer device address or sparse buffer residency.
+            info.buffers.push_back({
+                .used_types = IR::Type::U32,
+                .buffer_type = BufferType::DmaBufferArray,
+            });
+        }
+        LOG_INFO(Render_Recompiler, "Enabling {} guest-memory reads for shader {:#x}",
+                 profile.support_bda ? "BDA-backed" : "descriptor-backed", info.pgm_hash);
     }
 }
 
