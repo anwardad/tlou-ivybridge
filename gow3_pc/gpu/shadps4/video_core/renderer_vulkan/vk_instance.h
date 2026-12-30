@@ -224,6 +224,15 @@ public:
         return vk12_features.shaderInt8;
     }
 
+    /// Storage-buffer access width features are separate from shaderInt8/Int16.
+    bool IsStorageBuffer8BitAccessSupported() const {
+        return storage_buffer8_bit_access;
+    }
+
+    bool IsStorageBuffer16BitAccessSupported() const {
+        return storage_buffer16_bit_access;
+    }
+
     /// Returns true if VK_KHR_maintenance8 is supported
     bool IsMaintenance8Supported() const {
         return maintenance_8;
@@ -715,6 +724,8 @@ private:
     bool memory_priority{};
     bool pageable_device_memory{};
     bool fifo_latest_ready{};
+    bool storage_buffer8_bit_access{};
+    bool storage_buffer16_bit_access{};
     bool address_binding_report{};
     bool pipeline_binaries{};
     vk::PipelineBinaryKeyKHR pipeline_binary_global_key{};
