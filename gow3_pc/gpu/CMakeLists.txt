@@ -26,6 +26,13 @@ set(GOW3_MARCH "" CACHE STRING "Optional target CPU architecture (-march=...)")
 if (GOW3_MARCH)
     add_compile_options(-march=${GOW3_MARCH} -mtune=${GOW3_MARCH})
 endif()
+# The legacy Ivy Bridge target in this port's workflow is AVX1 only. GCC's
+# -march=ivybridge also enables F16C; the target CPU report for the supported
+# i5-3340M configuration does not expose it. Keep the explicitly absent ISA
+# features disabled even if a toolchain's default target changes.
+if (GOW3_MARCH STREQUAL "ivybridge")
+    add_compile_options(-mno-avx2 -mno-fma -mno-f16c -mno-bmi -mno-bmi2)
+endif()
 if (NOT WIN32)
     # libgow3gpu.so is DT_NEEDED by gow3-probe (never dlopen'd): avoid __tls_get_addr calls.
     add_compile_options(-ftls-model=initial-exec)

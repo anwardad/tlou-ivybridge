@@ -87,6 +87,37 @@ jobs:
           bash gow3_pc/build.sh
           ls -la gow3_pc/out/gow3-probe
 
+      - name: Verify the Ivy Bridge instruction set
+        if: ${{ github.ref_name == 'ivybridge-compat' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          lib=gow3_pc/out/gpu/libgow3gpu.so
+          disassembly=$(mktemp)
+          trap 'rm -f "$disassembly"' EXIT
+          objdump -d -M intel "$lib" > "$disassembly"
+
+          # Ivy Bridge target used here is AVX1 only. AVX2 uses 256-bit integer
+          # operations; F16C and FMA are also deliberately disabled above.
+          if grep -E '\\b(vcvtph2ps|vcvtps2ph|vfmadd[a-z0-9]*|vfmsub[a-z0-9]*|vfnmadd[a-z0-9]*|vfnmsub[a-z0-9]*)\\b' "$disassembly"; then
+            echo "::error::The GPU library contains F16C or FMA instructions."
+            exit 1
+          fi
+          if grep -E '\\bvp[a-z0-9]+\\b.*ymm[0-9]+' "$disassembly" | grep -vE '\\bvptest\\b'; then
+            echo "::error::The GPU library contains AVX2 256-bit integer instructions."
+            exit 1
+          fi
+          if grep -E '\\b(andn|blsi|blsr|blsmsk|bextr|bzhi|pdep|pext|mulx|rorx|shlx|shrx|sarx)\\b' "$disassembly"; then
+            echo "::error::The GPU library contains BMI instructions."
+            exit 1
+          fi
+
+          for binary in gow3_pc/out/gow3-probe "$lib"; do
+            echo "ISA properties: $binary"
+            readelf -n "$binary" | grep -E 'x86 ISA needed|x86 ISA used' || true
+          done
+          echo "No F16C, FMA, AVX2 or BMI instructions found in the GPU library."
+
       - name: Package
         env:
           PKG_CONFIG_PATH: /opt/ffmpeg-min/lib/pkgconfig
