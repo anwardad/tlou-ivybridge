@@ -9,6 +9,9 @@
 namespace Shader::Optimization {
 
 void Visit(Info& info, const IR::Inst& inst) {
+    if (inst.Type() == IR::Type::U64) {
+        info.uses_int64 = true;
+    }
     switch (inst.GetOpcode()) {
     case IR::Opcode::GetAttribute:
     case IR::Opcode::GetAttributeU1:
@@ -216,6 +219,16 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
     if (!EmulatorSettings.IsDirectMemoryAccessEnabled()) {
         info.uses_dma = false;
         info.readconst_types = Info::ReadConstType::None;
+    } else if (!profile.support_bda) {
+        // Keep immediate ReadConst loads (they come from the flattened descriptor buffer), but
+        // don't create a BDA page table or request a physical-storage-buffer shader path.
+        // Dynamic ReadConst is handled by EmitReadConst's explicit no-BDA fallback.
+        info.uses_dma = false;
+    }
+
+    info.uses_int64 |= True(info.shared_types & IR::Type::U64);
+    for (const auto& buffer : info.buffers) {
+        info.uses_int64 |= True(buffer.used_types & IR::Type::U64);
     }
 
     if (info.uses_dma) {
