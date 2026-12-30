@@ -545,7 +545,9 @@ private:
     std::array<RenderTargetInfo, AmdGpu::NUM_COLOR_BUFFERS> cb_descs;
     std::pair<VideoCore::ImageId, VideoCore::TextureCache::ImageDesc> db_desc;
     boost::container::static_vector<vk::DescriptorImageInfo, Shader::NUM_IMAGES> image_infos;
-    boost::container::static_vector<vk::DescriptorBufferInfo, Shader::NUM_BUFFERS> buffer_infos;
+    boost::container::static_vector<vk::DescriptorBufferInfo,
+                                     Shader::NUM_BUFFERS + Shader::NUM_DMA_BUFFER_WINDOWS>
+        buffer_infos;
     boost::container::static_vector<VideoCore::ImageId, Shader::NUM_IMAGES> bound_images;
     struct BoundBuffer {
         const VideoCore::Buffer* buffer;
@@ -557,6 +559,14 @@ private:
     /// gow3 diagnostics: GOW3_TRACE_DISPATCH (DumpTracedDispatches on a device loss).
     void NoteTracedDispatch(u64 hash, u32 x, u32 y, u32 z);
     /// gow3: arenas the current draw's DMA reads (SyncDmaMemory windows), for barriers.
+    struct DmaGuestWindow {
+        const VideoCore::Buffer* buffer{};
+        VAddr guest_base{};
+        u64 offset{};
+        u32 size{};
+    };
+    boost::container::static_vector<DmaGuestWindow, Shader::NUM_DMA_BUFFER_WINDOWS>
+        dma_guest_windows;
     boost::container::small_vector<const VideoCore::Buffer*, 4> dma_read_arenas;
 
     u32 set_write_index{};
