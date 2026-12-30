@@ -802,7 +802,7 @@ void SetupCapabilities(const Info& info, const Profile& profile, const RuntimeIn
     if (profile.support_int16 && profile.support_storage_buffer16) {
         ctx.AddCapability(spv::Capability::StorageBuffer16BitAccess);
     }
-    if (info.uses_fp16) {
+    if (info.uses_fp16 && profile.support_float16) {
         ctx.AddCapability(spv::Capability::Float16);
     }
     if (info.uses_fp64) {
