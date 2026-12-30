@@ -242,6 +242,10 @@ public:
         return features.shaderStorageImageReadWithoutFormat;
     }
 
+    bool IsStorageImageMultisampleSupported() const {
+        return features.shaderStorageImageMultisample;
+    }
+
     /// Returns true if VK_KHR_maintenance8 is supported
     bool IsMaintenance8Supported() const {
         return maintenance_8;
