@@ -1209,6 +1209,13 @@ void PatchPhiNodes(const IR::Program& program, EmitContext& ctx) {
 
 std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info,
                            const IR::Program& program, Bindings& binding) {
+    if (program.info.uses_fp16 && !profile.support_float16) {
+        LOG_ERROR(Render_Recompiler,
+                  "Shader {:#x} needs Float16 operations, but this Vulkan device does not support "
+                  "shaderFloat16; refusing to emit an invalid SPIR-V module",
+                  program.info.pgm_hash);
+        return {};
+    }
     if (program.info.uses_int64 && !profile.support_int64) {
         LOG_ERROR(Render_Recompiler,
                   "Shader {:#x} needs 64-bit integer operations, but this Vulkan device does not "
