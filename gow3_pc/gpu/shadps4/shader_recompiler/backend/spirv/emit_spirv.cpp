@@ -1228,8 +1228,6 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
                   program.info.pgm_hash);
         return {};
     }
-    const bool vertex_pipeline_stage =
-        program.info.sw_stage != SwStage::Fragment && program.info.sw_stage != SwStage::Compute;
     const bool supports_stage_stores_and_atomics =
         program.info.sw_stage == SwStage::Fragment
             ? profile.supports_fragment_stores_and_atomics
