@@ -443,6 +443,8 @@ private:
 
     Id DefineFloat32ToUfloatM5(u32 mantissa_bits, std::string_view name);
     Id DefineUfloatM5ToFloat32(u32 mantissa_bits, std::string_view name);
+    Id DefineFloat32ToFloat16();
+    Id DefineFloat16ToFloat32();
 
     Id DefineGetBdaPointer();
 
