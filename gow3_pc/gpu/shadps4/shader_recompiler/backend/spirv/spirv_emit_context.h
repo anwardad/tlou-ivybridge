@@ -390,6 +390,8 @@ public:
     size_t flatbuf_index{};
     size_t bda_pagetable_index{};
     size_t fault_buffer_index{};
+    Id dma_buffer_array{};
+    Id dma_buffer_element_pointer_type{};
     Id physical_pointer_type_u32;
 
     Id sampler_type{};
