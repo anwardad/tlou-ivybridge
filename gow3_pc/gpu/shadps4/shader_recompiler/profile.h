@@ -67,6 +67,8 @@ struct Profile {
     /// 32-bit atomic fallback is legal in these graphics stages.
     bool supports_vertex_pipeline_stores_and_atomics : 1 {};
     bool supports_fragment_stores_and_atomics : 1 {};
+    bool support_storage_buffer8 : 1 {};
+    bool support_storage_buffer16 : 1 {};
 
     bool operator==(const Profile&) const = default;
 };
