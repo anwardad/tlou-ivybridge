@@ -57,6 +57,14 @@ static std::array<Id, num_components> ExtractComposite(EmitContext& ctx, const V
 }
 
 Id EmitBitCastU16F16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_float16 || !ctx.profile.support_int16) {
+        const Id as_float = ctx.profile.support_float16
+                                ? ctx.OpFConvert(ctx.F32[1], value)
+                                : value;
+        const Id pair{ctx.OpCompositeConstruct(ctx.F32[2], as_float, ctx.f32_zero_value)};
+        const Id packed{ctx.OpPackHalf2x16(ctx.U32[1], pair)};
+        return ctx.OpBitwiseAnd(ctx.U32[1], packed, ctx.ConstU32(0xffffU));
+    }
     return ctx.OpBitcast(ctx.U16, value);
 }
 
@@ -65,6 +73,14 @@ Id EmitBitCastU32F32(EmitContext& ctx, Id value) {
 }
 
 Id EmitBitCastF16U16(EmitContext& ctx, Id value) {
+    if (!ctx.profile.support_float16 || !ctx.profile.support_int16) {
+        const Id as_u32 = ctx.profile.support_int16
+                              ? ctx.OpUConvert(ctx.U32[1], value)
+                              : value;
+        const Id unpacked{ctx.OpUnpackHalf2x16(ctx.F32[2], as_u32)};
+        const Id as_float = ctx.OpCompositeExtract(ctx.F32[1], unpacked, 0);
+        return ctx.profile.support_float16 ? ctx.OpFConvert(ctx.F16[1], as_float) : as_float;
+    }
     return ctx.OpBitcast(ctx.F16[1], value);
 }
 
