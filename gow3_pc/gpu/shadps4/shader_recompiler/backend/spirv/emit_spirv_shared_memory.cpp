@@ -7,7 +7,7 @@
 namespace Shader::Backend::SPIRV {
 
 Id EmitLoadSharedU16(EmitContext& ctx, Id offset) {
-    if (!ctx.profile.support_int16) {
+    if (ctx.shared_u16_dword_view) {
         const Id index{ctx.OpShiftRightLogical(ctx.U32[1], offset, ctx.ConstU32(2U))};
         const Id pointer =
             ctx.EmitSharedMemoryAccess(ctx.shared_u16, ctx.shared_memory_u16, index);
@@ -41,7 +41,7 @@ Id EmitLoadSharedU64(EmitContext& ctx, Id offset) {
 }
 
 void EmitWriteSharedU16(EmitContext& ctx, Id offset, Id value) {
-    if (!ctx.profile.support_int16) {
+    if (ctx.shared_u16_dword_view) {
         const Id index{ctx.OpShiftRightLogical(ctx.U32[1], offset, ctx.ConstU32(2U))};
         const Id pointer =
             ctx.EmitSharedMemoryAccess(ctx.shared_u16, ctx.shared_memory_u16, index);
