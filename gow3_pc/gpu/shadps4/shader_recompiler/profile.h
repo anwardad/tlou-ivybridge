@@ -62,8 +62,8 @@ struct Profile {
     // These flags share the old trailing bool byte so serialized profiles remain 64 bytes.
     bool static_vertex_input : 1 {};
     bool support_bda : 1 {};
-    // Salt shader caches for the direct-BDA versus descriptor-backed guest-memory lowering.
-    bool bda_compatibility_profile : 1 {};
+    /// Whether multisampled storage images may be used in SPIR-V.
+    bool supports_storage_image_multisample : 1 {};
     /// 32-bit atomic fallback is legal in these graphics stages.
     bool supports_vertex_pipeline_stores_and_atomics : 1 {};
     bool supports_fragment_stores_and_atomics : 1 {};
