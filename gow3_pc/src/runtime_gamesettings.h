@@ -15,6 +15,7 @@
  *   is base * [0x1526068] * [0x152606C] * [0x1526070] + [0x180CB94] (0xA977FC, 0xACF0E7), so a
  *   larger scale keeps the detailed model farther away. 0x1526070 is the debug menu's "Foreground
  *   LOD Distance Scale" (1.0 in .data, nothing else writes it): the detail distance in percent / 100.
+ *   This fork exposes 25-400%; values below 100 switch to simpler object/character models sooner.
  *
  * Everything is checked against the 1.11 image first (the code that reads these variables and the
  * scale's default); with another image nothing is written and the options stay disabled. */
