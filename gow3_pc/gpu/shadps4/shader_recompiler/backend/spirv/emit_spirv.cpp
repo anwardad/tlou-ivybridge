@@ -1230,6 +1230,19 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
     }
     const bool vertex_pipeline_stage =
         program.info.sw_stage != SwStage::Fragment && program.info.sw_stage != SwStage::Compute;
+    if (!profile.supports_storage_image_multisample) {
+        for (const auto& image : program.info.images) {
+            if (image.is_written &&
+                image.GetSharp(program.info).GetViewType(image.is_array) ==
+                    AmdGpu::ImageType::Color2DMsaa) {
+                LOG_ERROR(Render_Recompiler,
+                          "Shader {:#x} writes a multisampled storage image, but this Vulkan "
+                          "device does not support shaderStorageImageMultisample",
+                          program.info.pgm_hash);
+                return {};
+            }
+        }
+    }
     if (vertex_pipeline_stage && !profile.supports_vertex_pipeline_stores_and_atomics) {
         bool writes_storage = false;
         for (const auto& buffer : program.info.buffers) {
@@ -1242,7 +1255,7 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
             LOG_ERROR(Render_Recompiler,
                       "Shader {:#x} writes storage memory in stage {}, but this Vulkan device "
                       "does not support vertexPipelineStoresAndAtomics",
-                      program.info.pgm_hash, program.info.sw_stage);
+                      program.info.pgm_hash, u32(program.info.sw_stage));
             return {};
         }
     }
