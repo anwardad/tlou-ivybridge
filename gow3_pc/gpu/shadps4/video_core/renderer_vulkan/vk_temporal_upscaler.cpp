@@ -1837,7 +1837,7 @@ void TemporalUpscaler::RunScaled() {
                     fsr1_created = true;
                 }
                 fsr1_pass.Render(cmdbuf, *output_view, {tw, th}, {ow, oh},
-                                 {.enable = true, .use_rcas = false}, false);
+                                 {.enable = true, .use_rcas = false}, false, instance.ApiVersion());
                 source = fsr1_pass.LastOutput();
                 source_layout = vk::ImageLayout::eTransferSrcOptimal;
                 sw = ow;
@@ -2147,7 +2147,7 @@ void TemporalUpscaler::UpscaleToUi(VideoCore::ImageId source) {
             // EASU on the game's sRGB-encoded values (FSR 1's intended space), into a float
             // image; the blit to ui_image (UNORM) converts at the same size without encoding.
             fsr1_pass.Render(cmd, ldr_view, {w, h}, {ui_width, ui_height},
-                             {.enable = true, .use_rcas = false}, false,
+                             {.enable = true, .use_rcas = false}, false, instance.ApiVersion(),
                              {ldr.info.size.width, ldr.info.size.height});
             const std::array to_copy{
                 vk::ImageMemoryBarrier2{
