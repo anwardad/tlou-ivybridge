@@ -4640,6 +4640,13 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage, bool append) {
                     continue;
                 }
                 const VAddr base = Common::AlignDown(address, 4_KB);
+                // Reject unmapped address-shaped values before they consume one of the eight
+                // descriptor slots and crowd out real DMA pointers later in user data.
+                const u32 mapped_size = static_cast<u32>(
+                    std::min<u64>(memory->ClampRangeSize(base, descriptor_window), descriptor_window));
+                if (mapped_size < sizeof(u32)) {
+                    continue;
+                }
                 if (!already_bound(base) && std::ranges::find(bases, base) == bases.end()) {
                     bases.push_back(base);
                 }

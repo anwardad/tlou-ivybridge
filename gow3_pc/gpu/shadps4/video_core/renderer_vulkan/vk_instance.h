@@ -242,6 +242,10 @@ public:
         return features.shaderStorageImageReadWithoutFormat;
     }
 
+    bool IsStorageImageWriteWithoutFormatSupported() const {
+        return features.shaderStorageImageWriteWithoutFormat;
+    }
+
     bool IsStorageImageMultisampleSupported() const {
         return features.shaderStorageImageMultisample;
     }

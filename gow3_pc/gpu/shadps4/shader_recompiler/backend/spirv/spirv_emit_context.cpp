@@ -1088,7 +1088,7 @@ spv::ImageFormat GetFormat(const AmdGpu::Image& image) {
 Id ImageType(EmitContext& ctx, const ImageResource& desc, Id sampled_type) {
     const auto image = desc.GetSharp(ctx.info);
     const bool needs_explicit_format =
-        desc.is_atomic || (desc.is_written && !ctx.profile.supports_storage_image_read_without_format);
+        desc.is_atomic || (desc.is_written && !ctx.profile.supports_formatless_storage_images);
     const auto format = needs_explicit_format ? GetFormat(image) : spv::ImageFormat::Unknown;
     const auto type = image.GetViewType(desc.is_array);
     const u32 sampled = desc.is_written ? 2 : 1;
