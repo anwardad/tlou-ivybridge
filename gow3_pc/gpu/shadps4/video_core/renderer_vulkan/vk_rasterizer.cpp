@@ -5760,6 +5760,19 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
     // Bind resource buffers and textures.
     Shader::Backend::Bindings binding{};
     push_data = MakeUserData(Regs());
+    const bool descriptor_dma = !instance.IsDirectMemoryAccessSupported();
+    if (descriptor_dma) {
+        // The descriptor array and appended Flatbuf window table must be ready before BindBuffers.
+        for (const auto* stage : pipeline->GetStages()) {
+            if (stage && stage->uses_dma) {
+                dma_stage = stage;
+            }
+        }
+        uses_dma = dma_stage != nullptr;
+        if (uses_dma) {
+            SyncDmaMemory(dma_stage);
+        }
+    }
     if (!HelperEligible(pipeline)) {
         ++helper_serial;
         for (const auto* stage : pipeline->GetStages()) {
@@ -5851,7 +5864,7 @@ bool Rasterizer::BindResources(const Pipeline* pipeline) {
         }
     }
 
-    if (uses_dma) {
+    if (uses_dma && !descriptor_dma) {
         SyncDmaMemory(dma_stage);
         fault_process_pending = true;
     }
