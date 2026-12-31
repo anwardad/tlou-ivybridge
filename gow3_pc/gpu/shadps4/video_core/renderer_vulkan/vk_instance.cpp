@@ -569,6 +569,15 @@ bool Instance::CreateDevice() {
                 subgroup_features.get<vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>()
                     .subgroupSizeControl;
         }
+        // Vulkan 1.2 exposes robustImageAccess through VK_EXT_image_robustness.
+        if (supports_extension(VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME)) {
+            const auto image_robustness_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceImageRobustnessFeaturesEXT>();
+            vk13_features.robustImageAccess =
+                image_robustness_features
+                    .get<vk::PhysicalDeviceImageRobustnessFeaturesEXT>()
+                    .robustImageAccess;
+        }
         if (supports_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
             const auto dynamic_state_features = physical_device.getFeatures2<
                 vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
@@ -717,6 +726,10 @@ bool Instance::CreateDevice() {
     subgroup_size_control_ext =
         properties.apiVersion < VK_API_VERSION_1_3 && vk13_features.subgroupSizeControl &&
         add_extension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+    // Vulkan 1.2 enables the EXT feature; Vulkan 1.3 keeps using the core feature structure.
+    image_robustness_ext =
+        properties.apiVersion < VK_API_VERSION_1_3 && vk13_features.robustImageAccess &&
+        add_extension(VK_EXT_IMAGE_ROBUSTNESS_EXTENSION_NAME);
     dynamic_state_3 = add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME);
     if (dynamic_state_3) {
         dynamic_state_3_features =
@@ -1269,6 +1282,9 @@ bool Instance::CreateDevice() {
     vk::PhysicalDeviceMaintenance4FeaturesKHR maintenance4_device_features{
         .maintenance4 = vk13_features.maintenance4,
     };
+    vk::PhysicalDeviceImageRobustnessFeaturesEXT image_robustness_device_features{
+        .robustImageAccess = image_robustness_ext,
+    };
     void* next_device_feature = device_chain.get<vk::PhysicalDeviceFeatures2>().pNext;
     if (properties.apiVersion >= VK_API_VERSION_1_3) {
         vulkan13_device_features.pNext = next_device_feature;
@@ -1277,7 +1293,12 @@ bool Instance::CreateDevice() {
         maintenance4_device_features.pNext = next_device_feature;
         synchronization2_device_features.pNext = &maintenance4_device_features;
         dynamic_rendering_device_features.pNext = &synchronization2_device_features;
-        device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &dynamic_rendering_device_features;
+        if (image_robustness_ext) {
+            image_robustness_device_features.pNext = &dynamic_rendering_device_features;
+            device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &image_robustness_device_features;
+        } else {
+            device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &dynamic_rendering_device_features;
+        }
     }
 
     if (!shader_demote_to_helper_invocation_ext) {

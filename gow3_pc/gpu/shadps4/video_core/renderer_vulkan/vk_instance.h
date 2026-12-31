@@ -731,6 +731,7 @@ private:
     bool subgroup_size_control_ext{};
     bool extended_dynamic_state_ext{};
     bool extended_dynamic_state2_ext{};
+    bool image_robustness_ext{};
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     bool depth_clip_control{};
