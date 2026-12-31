@@ -777,7 +777,7 @@ bool Instance::CreateDevice() {
     // Both depth-clip extensions expose independent feature bits that must be queried first.
     depth_clip_control = false;
     if (supports_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME)) {
-        const depth_clip_control_chain = physical_device.getFeatures2<
+        const auto depth_clip_control_chain = physical_device.getFeatures2<
             vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDepthClipControlFeaturesEXT>();
         depth_clip_control =
             depth_clip_control_chain.get<vk::PhysicalDeviceDepthClipControlFeaturesEXT>()
@@ -786,7 +786,7 @@ bool Instance::CreateDevice() {
     }
     depth_clip_enable = false;
     if (supports_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME)) {
-        const depth_clip_enable_chain = physical_device.getFeatures2<
+        const auto depth_clip_enable_chain = physical_device.getFeatures2<
             vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDepthClipEnableFeaturesEXT>();
         depth_clip_enable =
             depth_clip_enable_chain.get<vk::PhysicalDeviceDepthClipEnableFeaturesEXT>()
