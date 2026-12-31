@@ -250,10 +250,12 @@ public:
         return features.shaderStorageImageMultisample;
     }
 
-    /// Core Vulkan 1.3 feature, queried and enabled in the Vulkan 1.3 feature chain.
-    /// Vulkan 1.2 EXT support is deliberately not assumed; those devices use OpKill fallback.
+    /// Vulkan 1.3 core or VK_EXT_shader_demote_to_helper_invocation on Vulkan 1.2.
     bool IsShaderDemoteToHelperInvocationSupported() const {
-        return properties.apiVersion >= VK_API_VERSION_1_3 &&
+        if (properties.apiVersion >= VK_API_VERSION_1_3) {
+            return vk13_features.shaderDemoteToHelperInvocation;
+        }
+        return shader_demote_to_helper_invocation_ext &&
                vk13_features.shaderDemoteToHelperInvocation;
     }
 
@@ -723,6 +725,7 @@ private:
     TracyVkCtx profiler_context{};
     u32 queue_family_index{0};
     bool custom_border_color{};
+    bool shader_demote_to_helper_invocation_ext{};
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     bool depth_clip_control{};

@@ -539,6 +539,17 @@ bool Instance::CreateDevice() {
                 maintenance4_features.get<vk::PhysicalDeviceMaintenance4FeaturesKHR>()
                     .maintenance4;
         }
+        // VK_EXT_shader_demote_to_helper_invocation was promoted to Vulkan 1.3. Query its
+        // extension feature structure on 1.2 devices instead of assuming the core feature.
+        if (supports_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME)) {
+            const auto demote_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2,
+                vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
+            vk13_features.shaderDemoteToHelperInvocation =
+                demote_features
+                    .get<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>()
+                    .shaderDemoteToHelperInvocation;
+        }
     }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
 
@@ -652,6 +663,11 @@ bool Instance::CreateDevice() {
         }
     }
     depth_range_unrestricted = add_extension(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME);
+    // Vulkan 1.2 exposes shader demote through VK_EXT; Vulkan 1.3 uses the promoted core feature.
+    shader_demote_to_helper_invocation_ext =
+        properties.apiVersion < VK_API_VERSION_1_3 &&
+        vk13_features.shaderDemoteToHelperInvocation &&
+        add_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME);
     dynamic_state_3 = add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME);
     if (dynamic_state_3) {
         dynamic_state_3_features =
@@ -1064,6 +1080,11 @@ bool Instance::CreateDevice() {
             .shaderOutputLayer = vk12_features.shaderOutputLayer,
         },
         // Extensions
+        vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT{
+            .shaderDemoteToHelperInvocation =
+                shader_demote_to_helper_invocation_ext &&
+                vk13_features.shaderDemoteToHelperInvocation,
+        },
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
             .customBorderColorWithoutFormat = true,
@@ -1200,6 +1221,9 @@ bool Instance::CreateDevice() {
         device_chain.get<vk::PhysicalDeviceFeatures2>().pNext = &dynamic_rendering_device_features;
     }
 
+    if (!shader_demote_to_helper_invocation_ext) {
+        device_chain.unlink<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
+    }
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
     }
