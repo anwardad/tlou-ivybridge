@@ -296,10 +296,7 @@ struct DynamicState {
             dirty_state.stencil_front_ops = dirty_state.stencil_back_ops = false;
 
             const auto reference = [&](Face face, u32 v) {
-                emit([face, v, api_version](vk::CommandBuffer c) {
-                    if (api_version >= VK_API_VERSION_1_3) c.setStencilReference(face, v);
-                    else c.setStencilReferenceEXT(face, v);
-                });
+                emit([face, v](vk::CommandBuffer c) { c.setStencilReference(face, v); });
             };
             if (dirty_state.stencil_front_reference && dirty_state.stencil_back_reference &&
                 stencil_front_reference == stencil_back_reference) {
@@ -315,10 +312,7 @@ struct DynamicState {
             dirty_state.stencil_front_reference = dirty_state.stencil_back_reference = false;
 
             const auto write_mask = [&](Face face, u32 v) {
-                emit([face, v, api_version](vk::CommandBuffer c) {
-                    if (api_version >= VK_API_VERSION_1_3) c.setStencilWriteMask(face, v);
-                    else c.setStencilWriteMaskEXT(face, v);
-                });
+                emit([face, v](vk::CommandBuffer c) { c.setStencilWriteMask(face, v); });
             };
             if (dirty_state.stencil_front_write_mask && dirty_state.stencil_back_write_mask &&
                 stencil_front_write_mask == stencil_back_write_mask) {
@@ -334,10 +328,7 @@ struct DynamicState {
             dirty_state.stencil_front_write_mask = dirty_state.stencil_back_write_mask = false;
 
             const auto compare_mask = [&](Face face, u32 v) {
-                emit([face, v, api_version](vk::CommandBuffer c) {
-                    if (api_version >= VK_API_VERSION_1_3) c.setStencilCompareMask(face, v);
-                    else c.setStencilCompareMaskEXT(face, v);
-                });
+                emit([face, v](vk::CommandBuffer c) { c.setStencilCompareMask(face, v); });
             };
             if (dirty_state.stencil_front_compare_mask && dirty_state.stencil_back_compare_mask &&
                 stencil_front_compare_mask == stencil_back_compare_mask) {
