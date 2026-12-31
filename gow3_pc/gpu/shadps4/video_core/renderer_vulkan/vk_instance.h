@@ -56,7 +56,9 @@ public:
         return vk12_features.shaderFloat16;
     }
     bool IsSubgroupSizeControlEnabled() const {
-        return vk13_features.subgroupSizeControl;
+        return properties.apiVersion >= VK_API_VERSION_1_3
+                   ? vk13_features.subgroupSizeControl
+                   : subgroup_size_control_ext && vk13_features.subgroupSizeControl;
     }
 
     /// Largest VkBuffer the driver allows (2 GiB on AMD's Windows driver).
@@ -375,7 +377,7 @@ public:
 
     /// Returns true if the subgroup size can be set to match guest subgroup size
     bool IsSubgroupSize64Supported() const {
-        return vk13_features.subgroupSizeControl && vk13_props.maxSubgroupSize >= 64;
+        return IsSubgroupSizeControlEnabled() && vk13_props.maxSubgroupSize >= 64;
     }
 
     /// gow3 11 Nov 2026 (from the intel-arc-tests branch; SpartanPort PR #1077 does the same):
@@ -391,7 +393,7 @@ public:
             const char* env = std::getenv("GOW3_SUBGROUP_PIN");
             return !env || env[0] != '0';
         }();
-        if (!pin || !vk13_features.subgroupSizeControl ||
+        if (!pin || !IsSubgroupSizeControlEnabled() ||
             vk13_props.minSubgroupSize == vk13_props.maxSubgroupSize ||
             !(vk13_props.requiredSubgroupSizeStages & stage) ||
             SubgroupSize() < vk13_props.minSubgroupSize ||
@@ -726,6 +728,7 @@ private:
     u32 queue_family_index{0};
     bool custom_border_color{};
     bool shader_demote_to_helper_invocation_ext{};
+    bool subgroup_size_control_ext{};
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     bool depth_clip_control{};

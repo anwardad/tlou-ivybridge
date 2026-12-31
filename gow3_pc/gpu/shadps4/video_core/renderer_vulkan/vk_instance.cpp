@@ -509,6 +509,18 @@ bool Instance::CreateDevice() {
         // Conservative limit when the promoted property is unavailable.
         vk13_props.maxBufferSize = properties.limits.maxStorageBufferRange;
     }
+    if (properties.apiVersion < VK_API_VERSION_1_3 &&
+        supports_extension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME)) {
+        // Vulkan 1.2 exposes subgroup-size limits through the EXT properties structure.
+        const auto subgroup_properties = physical_device.getProperties2<
+            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceSubgroupSizeControlPropertiesEXT>();
+        const auto& subgroup =
+            subgroup_properties.get<vk::PhysicalDeviceSubgroupSizeControlPropertiesEXT>();
+        vk13_props.minSubgroupSize = subgroup.minSubgroupSize;
+        vk13_props.maxSubgroupSize = subgroup.maxSubgroupSize;
+        vk13_props.maxComputeWorkgroupSubgroups = subgroup.maxComputeWorkgroupSubgroups;
+        vk13_props.requiredSubgroupSizeStages = subgroup.requiredSubgroupSizeStages;
+    }
 
     // Query promoted 1.3 features through the core structure only on 1.3 devices.
     // Vulkan 1.2 uses the extension feature structures for the capabilities it exposes.
@@ -549,6 +561,13 @@ bool Instance::CreateDevice() {
                 demote_features
                     .get<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>()
                     .shaderDemoteToHelperInvocation;
+        }
+        if (supports_extension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME)) {
+            const auto subgroup_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>();
+            vk13_features.subgroupSizeControl =
+                subgroup_features.get<vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>()
+                    .subgroupSizeControl;
         }
     }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
@@ -668,6 +687,10 @@ bool Instance::CreateDevice() {
         properties.apiVersion < VK_API_VERSION_1_3 &&
         vk13_features.shaderDemoteToHelperInvocation &&
         add_extension(VK_EXT_SHADER_DEMOTE_TO_HELPER_INVOCATION_EXTENSION_NAME);
+    // Vulkan 1.2 exposes subgroup-size control through VK_EXT; Vulkan 1.3 uses the core feature.
+    subgroup_size_control_ext =
+        properties.apiVersion < VK_API_VERSION_1_3 && vk13_features.subgroupSizeControl &&
+        add_extension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
     dynamic_state_3 = add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME);
     if (dynamic_state_3) {
         dynamic_state_3_features =
@@ -1085,6 +1108,10 @@ bool Instance::CreateDevice() {
                 shader_demote_to_helper_invocation_ext &&
                 vk13_features.shaderDemoteToHelperInvocation,
         },
+        vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT{
+            .subgroupSizeControl =
+                subgroup_size_control_ext && vk13_features.subgroupSizeControl,
+        },
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
             .customBorderColorWithoutFormat = true,
@@ -1223,6 +1250,9 @@ bool Instance::CreateDevice() {
 
     if (!shader_demote_to_helper_invocation_ext) {
         device_chain.unlink<vk::PhysicalDeviceShaderDemoteToHelperInvocationFeaturesEXT>();
+    }
+    if (!subgroup_size_control_ext) {
+        device_chain.unlink<vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>();
     }
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
