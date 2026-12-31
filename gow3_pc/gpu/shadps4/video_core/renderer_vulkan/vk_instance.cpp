@@ -578,6 +578,13 @@ bool Instance::CreateDevice() {
                     .get<vk::PhysicalDeviceImageRobustnessFeaturesEXT>()
                     .robustImageAccess;
         }
+        if (supports_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME)) {
+            const auto image_view_min_lod_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
+            image_view_min_lod_features =
+                image_view_min_lod_features
+                    .get<vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
+        }
         if (supports_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
             const auto dynamic_state_features = physical_device.getFeatures2<
                 vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
@@ -842,7 +849,9 @@ bool Instance::CreateDevice() {
         LOG_INFO(Render_Vulkan, "- sampler2DViewOf3D: {}",
                  image_2d_view_of_3d_features.sampler2DViewOf3D);
     }
-    image_view_min_lod = add_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME);
+    image_view_min_lod =
+        image_view_min_lod_features.minLod &&
+        add_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME);
     supports_memory_budget = add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     // gow3: FSR 4 v07 INT8 (vk_temporal_upscaler): quad derivatives in compute shaders.
     compute_shader_derivatives = add_extension(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
@@ -1228,7 +1237,7 @@ bool Instance::CreateDevice() {
             .sampler2DViewOf3D = image_2d_view_of_3d_features.sampler2DViewOf3D,
         },
         vk::PhysicalDeviceImageViewMinLodFeaturesEXT{
-            .minLod = true,
+            .minLod = image_view_min_lod,
         },
         vk::PhysicalDeviceShaderClockFeaturesKHR{
             .shaderSubgroupClock = shader_clock_features.shaderSubgroupClock,
