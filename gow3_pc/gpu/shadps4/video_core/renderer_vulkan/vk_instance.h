@@ -729,6 +729,8 @@ private:
     bool custom_border_color{};
     bool shader_demote_to_helper_invocation_ext{};
     bool subgroup_size_control_ext{};
+    bool extended_dynamic_state_ext{};
+    bool extended_dynamic_state2_ext{};
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     bool depth_clip_control{};

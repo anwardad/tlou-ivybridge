@@ -569,6 +569,22 @@ bool Instance::CreateDevice() {
                 subgroup_features.get<vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>()
                     .subgroupSizeControl;
         }
+        if (supports_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
+            const auto dynamic_state_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+            extended_dynamic_state_ext =
+                dynamic_state_features
+                    .get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>()
+                    .extendedDynamicState;
+        }
+        if (supports_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME)) {
+            const auto dynamic_state2_features = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceExtendedDynamicState2FeaturesEXT>();
+            extended_dynamic_state2_ext =
+                dynamic_state2_features
+                    .get<vk::PhysicalDeviceExtendedDynamicState2FeaturesEXT>()
+                    .extendedDynamicState2;
+        }
     }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
 
@@ -628,6 +644,16 @@ bool Instance::CreateDevice() {
         ASSERT_MSG(add_extension(VK_KHR_MAINTENANCE_4_EXTENSION_NAME) &&
                        vk13_features.maintenance4,
                    "Vulkan 1.2 device lacks VK_KHR_maintenance4 with maintenance4");
+        extended_dynamic_state_ext =
+            extended_dynamic_state_ext &&
+            add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+        ASSERT_MSG(extended_dynamic_state_ext,
+                   "Vulkan 1.2 device lacks VK_EXT_extended_dynamic_state with extendedDynamicState");
+        extended_dynamic_state2_ext =
+            extended_dynamic_state2_ext &&
+            add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_2_EXTENSION_NAME);
+        ASSERT_MSG(extended_dynamic_state2_ext,
+                   "Vulkan 1.2 device lacks VK_EXT_extended_dynamic_state2 with extendedDynamicState2");
     }
 
     const auto robustness2_features = feature_chain.get<vk::PhysicalDeviceRobustness2FeaturesEXT>();
@@ -1112,6 +1138,12 @@ bool Instance::CreateDevice() {
             .subgroupSizeControl =
                 subgroup_size_control_ext && vk13_features.subgroupSizeControl,
         },
+        vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT{
+            .extendedDynamicState = extended_dynamic_state_ext,
+        },
+        vk::PhysicalDeviceExtendedDynamicState2FeaturesEXT{
+            .extendedDynamicState2 = extended_dynamic_state2_ext,
+        },
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
             .customBorderColorWithoutFormat = true,
@@ -1253,6 +1285,12 @@ bool Instance::CreateDevice() {
     }
     if (!subgroup_size_control_ext) {
         device_chain.unlink<vk::PhysicalDeviceSubgroupSizeControlFeaturesEXT>();
+    }
+    if (!extended_dynamic_state_ext) {
+        device_chain.unlink<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
+    }
+    if (!extended_dynamic_state2_ext) {
+        device_chain.unlink<vk::PhysicalDeviceExtendedDynamicState2FeaturesEXT>();
     }
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();

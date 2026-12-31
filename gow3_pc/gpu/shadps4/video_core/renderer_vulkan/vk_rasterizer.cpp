@@ -5933,9 +5933,16 @@ void Rasterizer::EmitVertexBuffers() {
     }
     const auto sizes = scheduler.RecordData(std::span<const vk::DeviceSize>{v.host_sizes.data(), num_buffers});
     const auto strides = scheduler.RecordData(std::span<const vk::DeviceSize>{v.host_strides.data(), num_buffers});
-    scheduler.Record([num_buffers, buffers, offsets, sizes, strides](vk::CommandBuffer cmdbuf) {
-        cmdbuf.bindVertexBuffers2(0, num_buffers, buffers.data(), offsets.data(), sizes.data(),
-                                  strides.data());
+    const u32 api_version = instance.ApiVersion();
+    scheduler.Record([num_buffers, buffers, offsets, sizes, strides, api_version](
+                         vk::CommandBuffer cmdbuf) {
+        if (api_version >= VK_API_VERSION_1_3) {
+            cmdbuf.bindVertexBuffers2(0, num_buffers, buffers.data(), offsets.data(), sizes.data(),
+                                      strides.data());
+        } else {
+            cmdbuf.bindVertexBuffers2EXT(0, num_buffers, buffers.data(), offsets.data(), sizes.data(),
+                                         strides.data());
+        }
     });
 }
 
@@ -9411,6 +9418,7 @@ void Rasterizer::UpdateDynamicState(const GraphicsPipeline* pipeline, const bool
     dynamic_state.CommitWith(instance.IsDepthBoundsSupported(),
                              instance.IsDynamicColorWriteMaskSupported(),
                              instance.IsAttachmentFeedbackLoopLayoutSupported(),
+                             instance.ApiVersion(),
                              [&](auto&& command) { scheduler.Record(std::move(command)); });
 }
 
