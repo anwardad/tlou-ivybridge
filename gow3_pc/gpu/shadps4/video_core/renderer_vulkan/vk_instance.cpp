@@ -578,12 +578,6 @@ bool Instance::CreateDevice() {
                     .get<vk::PhysicalDeviceImageRobustnessFeaturesEXT>()
                     .robustImageAccess;
         }
-        if (supports_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME)) {
-            const auto image_view_min_lod_chain = physical_device.getFeatures2<
-                vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
-            image_view_min_lod_features =
-                image_view_min_lod_chain.get<vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
-        }
         if (supports_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
             const auto dynamic_state_features = physical_device.getFeatures2<
                 vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>();
@@ -600,6 +594,14 @@ bool Instance::CreateDevice() {
                     .get<vk::PhysicalDeviceExtendedDynamicState2FeaturesEXT>()
                     .extendedDynamicState2;
         }
+    }
+    // VK_EXT_image_view_min_lod is not promoted to core Vulkan 1.3; query its feature
+    // independently of the Vulkan 1.2/1.3 feature branch.
+    if (supports_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME)) {
+        const auto image_view_min_lod_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
+        image_view_min_lod_features =
+            image_view_min_lod_chain.get<vk::PhysicalDeviceImageViewMinLodFeaturesEXT>();
     }
     LOG_INFO(Render_Vulkan, "Physical device subgroup size {}", vk11_props.subgroupSize);
 
