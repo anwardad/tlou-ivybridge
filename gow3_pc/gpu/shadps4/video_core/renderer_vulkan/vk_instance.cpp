@@ -773,8 +773,26 @@ bool Instance::CreateDevice() {
                         ? "on (when the card is full, the driver moves memory to system RAM)"
                         : wanted ? "not supported by this driver" : "off (GOW3_PAGEABLE_MEMORY=0)");
     }
-    depth_clip_control = add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
-    depth_clip_enable = add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
+    // Do not request extension feature bits just because the extension name is present.
+    // Both depth-clip extensions expose independent feature bits that must be queried first.
+    depth_clip_control = false;
+    if (supports_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME)) {
+        const depth_clip_control_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDepthClipControlFeaturesEXT>();
+        depth_clip_control =
+            depth_clip_control_chain.get<vk::PhysicalDeviceDepthClipControlFeaturesEXT>()
+                .depthClipControl &&
+            add_extension(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
+    }
+    depth_clip_enable = false;
+    if (supports_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME)) {
+        const depth_clip_enable_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDepthClipEnableFeaturesEXT>();
+        depth_clip_enable =
+            depth_clip_enable_chain.get<vk::PhysicalDeviceDepthClipEnableFeaturesEXT>()
+                .depthClipEnable &&
+            add_extension(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
+    }
     // gow3 11 Nov 2026 (from SpartanPort PR #1077 and Supermedo/uncharted_pc 0.3.3): Intel's
     // Windows driver draws nothing with it (HD 630: black or blue 3D, SpartanPort #35, Uncharted
     // #56). Pipelines then carry their vertex formats (the upstream path for drivers without
@@ -1174,10 +1192,10 @@ bool Instance::CreateDevice() {
                 dynamic_state_3_features.extendedDynamicState3ColorWriteMask,
         },
         vk::PhysicalDeviceDepthClipControlFeaturesEXT{
-            .depthClipControl = true,
+            .depthClipControl = depth_clip_control,
         },
         vk::PhysicalDeviceDepthClipEnableFeaturesEXT{
-            .depthClipEnable = true,
+            .depthClipEnable = depth_clip_enable,
         },
         vk::PhysicalDeviceRobustness2FeaturesEXT{
             .robustBufferAccess2 = true,
