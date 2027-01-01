@@ -718,15 +718,33 @@ bool Instance::CreateDevice() {
         feature_chain.get<vk::PhysicalDevicePipelineBinaryFeaturesKHR>().pipelineBinaries &&
         add_extension(VK_KHR_PIPELINE_BINARY_EXTENSION_NAME);
     maintenance_8 = add_extension(VK_KHR_MAINTENANCE_8_EXTENSION_NAME);
+    vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT feedback_loop_layout_features{};
+    vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT
+        feedback_loop_dynamic_state_features{};
+    if (supports_extension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME) &&
+        supports_extension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME)) {
+        const auto feedback_loop_features = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2,
+            vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT,
+            vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT>();
+        feedback_loop_layout_features =
+            feedback_loop_features.get<vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT>();
+        feedback_loop_dynamic_state_features =
+            feedback_loop_features.get<vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT>();
+    }
     // Diagnostics: GOW3_FEEDBACK_LOOP_LAYOUT=0 samples render targets in the general layout.
     const char* feedback_env = std::getenv("GOW3_FEEDBACK_LOOP_LAYOUT");
+    const bool feedback_loop_features_supported =
+        feedback_loop_layout_features.attachmentFeedbackLoopLayout &&
+        feedback_loop_dynamic_state_features.attachmentFeedbackLoopDynamicState;
     attachment_feedback_loop = !(feedback_env && feedback_env[0] == '0') &&
+        feedback_loop_features_supported &&
         add_extension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME);
     if (attachment_feedback_loop) {
         attachment_feedback_loop =
             add_extension(VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME);
         if (!attachment_feedback_loop) {
-            // We want both extensions so remove the first if the second isn't available
+            // We want both extensions and both feature bits; remove the first if the second fails.
             enabled_extensions.pop_back();
         }
     }
@@ -1269,10 +1287,12 @@ bool Instance::CreateDevice() {
             .maintenance8 = true,
         },
         vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT{
-            .attachmentFeedbackLoopLayout = true,
+            .attachmentFeedbackLoopLayout =
+                feedback_loop_layout_features.attachmentFeedbackLoopLayout,
         },
         vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT{
-            .attachmentFeedbackLoopDynamicState = true,
+            .attachmentFeedbackLoopDynamicState =
+                feedback_loop_dynamic_state_features.attachmentFeedbackLoopDynamicState,
         },
         vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT{
             .shaderBufferFloat32AtomicMinMax =
