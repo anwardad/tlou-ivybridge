@@ -878,8 +878,14 @@ bool Instance::CreateDevice() {
     }
     amd_shader_explicit_vertex_parameter =
         add_extension(VK_AMD_SHADER_EXPLICIT_VERTEX_PARAMETER_EXTENSION_NAME);
-    if (!amd_shader_explicit_vertex_parameter) {
+    fragment_shader_barycentric = false;
+    if (!amd_shader_explicit_vertex_parameter &&
+        supports_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME)) {
+        const auto barycentric_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>();
         fragment_shader_barycentric =
+            barycentric_chain.get<vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR>()
+                .fragmentShaderBarycentric &&
             add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
     }
     // VK_EXT_provoking_vertex exposes a feature bit separate from extension presence.
@@ -1278,7 +1284,7 @@ bool Instance::CreateDevice() {
                 list_restart_features.primitiveTopologyPatchListRestart,
         },
         vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR{
-            .fragmentShaderBarycentric = true,
+            .fragmentShaderBarycentric = fragment_shader_barycentric,
         },
         vk::PhysicalDeviceProvokingVertexFeaturesEXT{
             .provokingVertexLast = provoking_vertex,
