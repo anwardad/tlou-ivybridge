@@ -848,7 +848,17 @@ bool Instance::CreateDevice() {
         fragment_shader_barycentric =
             add_extension(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
     }
-    provoking_vertex = add_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
+    // VK_EXT_provoking_vertex exposes a feature bit separate from extension presence.
+    // Only enable the extension path when the requested last-vertex convention is supported.
+    provoking_vertex = false;
+    if (supports_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME)) {
+        const auto provoking_vertex_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceProvokingVertexFeaturesEXT>();
+        provoking_vertex =
+            provoking_vertex_chain.get<vk::PhysicalDeviceProvokingVertexFeaturesEXT>()
+                .provokingVertexLast &&
+            add_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
+    }
     shader_stencil_export = add_extension(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME);
     image_load_store_lod = add_extension(VK_AMD_SHADER_IMAGE_LOAD_STORE_LOD_EXTENSION_NAME);
     amd_gcn_shader = add_extension(VK_AMD_GCN_SHADER_EXTENSION_NAME);
@@ -1237,7 +1247,7 @@ bool Instance::CreateDevice() {
             .fragmentShaderBarycentric = true,
         },
         vk::PhysicalDeviceProvokingVertexFeaturesEXT{
-            .provokingVertexLast = true,
+            .provokingVertexLast = provoking_vertex,
         },
         vk::PhysicalDeviceVertexAttributeDivisorFeatures{
             .vertexAttributeInstanceRateDivisor = true,
