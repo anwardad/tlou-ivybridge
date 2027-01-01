@@ -712,10 +712,14 @@ bool Instance::CreateDevice() {
         pipeline_statistics = add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
         std::printf("GPU pipeline statistics: %d\n", int(pipeline_statistics));
     }
-    maintenance_5 = add_extension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+    const auto& maintenance_5_features =
+        feature_chain.get<vk::PhysicalDeviceMaintenance5FeaturesKHR>();
+    const auto& pipeline_binary_features =
+        feature_chain.get<vk::PhysicalDevicePipelineBinaryFeaturesKHR>();
+    maintenance_5 = maintenance_5_features.maintenance5 &&
+        add_extension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
     pipeline_binaries = PipelineBinaryCacheRequested() && maintenance_5 &&
-        feature_chain.get<vk::PhysicalDeviceMaintenance5FeaturesKHR>().maintenance5 &&
-        feature_chain.get<vk::PhysicalDevicePipelineBinaryFeaturesKHR>().pipelineBinaries &&
+        pipeline_binary_features.pipelineBinaries &&
         add_extension(VK_KHR_PIPELINE_BINARY_EXTENSION_NAME);
     // VK_KHR_maintenance8 has a feature bit in addition to its extension name.
     // Query it before enabling the extension or putting its feature node in the device chain.
@@ -1294,10 +1298,10 @@ bool Instance::CreateDevice() {
                 vertex_attribute_divisor_features.vertexAttributeInstanceRateDivisor,
         },
         vk::PhysicalDeviceMaintenance5FeaturesKHR{
-            .maintenance5 = true,
+            .maintenance5 = maintenance_5_features.maintenance5,
         },
         vk::PhysicalDevicePipelineBinaryFeaturesKHR{
-            .pipelineBinaries = true,
+            .pipelineBinaries = pipeline_binary_features.pipelineBinaries,
         },
         vk::PhysicalDeviceMaintenance8FeaturesKHR{
             .maintenance8 = maintenance_8_features.maintenance8,
