@@ -680,6 +680,14 @@ bool Instance::CreateDevice() {
     }
 
     const auto robustness2_features = feature_chain.get<vk::PhysicalDeviceRobustness2FeaturesEXT>();
+    const auto& mixed_float_dot_product_features =
+        feature_chain.get<vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE>();
+    const auto& memory_priority_features =
+        feature_chain.get<vk::PhysicalDeviceMemoryPriorityFeaturesEXT>();
+    const auto& pageable_device_memory_features =
+        feature_chain.get<vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT>();
+    const auto& fifo_latest_ready_features =
+        feature_chain.get<vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesEXT>();
     ASSERT_MSG(robustness2_features.robustBufferAccess2,
                "Required Vulkan feature unavailable: robustBufferAccess2");
     ASSERT_MSG(robustness2_features.robustImageAccess2,
@@ -702,7 +710,9 @@ bool Instance::CreateDevice() {
             add_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
     };
     const auto enable_address_binding_reports = [&] {
-        if (!supports_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
+        // VK_EXT_device_address_binding_report depends on VK_EXT_debug_utils at instance scope.
+        if (instance->getProcAddr("vkCreateDebugUtilsMessengerEXT") == nullptr ||
+            !supports_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
             return false;
         }
         const auto address_binding_chain = physical_device.getFeatures2<
@@ -836,19 +846,15 @@ bool Instance::CreateDevice() {
             const char* env = std::getenv("GOW3_PAGEABLE_MEMORY");
             return !(env && env[0] == '0');
         }();
-        if (wanted &&
-            feature_chain.get<vk::PhysicalDeviceMemoryPriorityFeaturesEXT>().memoryPriority &&
-            feature_chain.get<vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT>()
-                .pageableDeviceLocalMemory) {
+        if (wanted && memory_priority_features.memoryPriority &&
+            pageable_device_memory_features.pageableDeviceLocalMemory) {
             memory_priority = add_extension(VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
             pageable_device_memory =
                 memory_priority && add_extension(VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME);
         }
         // gow3 28 Nov 2026: the launcher's VSync choice "FIFO Latest Ready"
         // (vk_swapchain.cpp FindPresentMode); without the extension it falls back to FIFO.
-        fifo_latest_ready =
-            feature_chain.get<vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesEXT>()
-                .presentModeFifoLatestReady &&
+        fifo_latest_ready = fifo_latest_ready_features.presentModeFifoLatestReady &&
             add_extension(VK_EXT_PRESENT_MODE_FIFO_LATEST_READY_EXTENSION_NAME);
         std::printf("GPU: pageable video memory %s\n",
                     pageable_device_memory
@@ -943,7 +949,10 @@ bool Instance::CreateDevice() {
     nv_framebuffer_mixed_samples = add_extension(VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME);
     amd_mixed_attachment_samples = add_extension(VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME);
     shader_atomic_float = add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
-    shader_atomic_float2 = add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME);
+    // VK_EXT_shader_atomic_float2 requires VK_EXT_shader_atomic_float. Keep that dependency
+    // intact even when GOW3_VK_DISABLE_EXT disables the base extension.
+    shader_atomic_float2 =
+        shader_atomic_float && add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME);
     if (shader_atomic_float2) {
         shader_atomic_float2_features =
             feature_chain.get<vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT>();
@@ -983,8 +992,7 @@ bool Instance::CreateDevice() {
     compute_shader_derivatives = add_extension(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
     // gow3: FSR 4.1.1 passes (dot2 of halves accumulated in float, as vkd3d-proton translates them).
     mixed_float_dot_product =
-        feature_chain.get<vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE>()
-            .shaderMixedFloatDotProductFloat16AccFloat32 &&
+        mixed_float_dot_product_features.shaderMixedFloatDotProductFloat16AccFloat32 &&
         add_extension(VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME);
     if (compute_shader_derivatives) {
         compute_shader_derivatives_features =
@@ -1308,9 +1316,9 @@ bool Instance::CreateDevice() {
             .depthClipEnable = depth_clip_enable,
         },
         vk::PhysicalDeviceRobustness2FeaturesEXT{
-            .robustBufferAccess2 = true,
-            .robustImageAccess2 = true,
-            .nullDescriptor = true,
+            .robustBufferAccess2 = robustness2_features.robustBufferAccess2,
+            .robustImageAccess2 = robustness2_features.robustImageAccess2,
+            .nullDescriptor = robustness2_features.nullDescriptor,
         },
         vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT{
             .vertexInputDynamicState = vertex_input_dynamic_state,
@@ -1379,7 +1387,8 @@ bool Instance::CreateDevice() {
                 compute_shader_derivatives_features.computeDerivativeGroupLinear,
         },
         vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE{
-            .shaderMixedFloatDotProductFloat16AccFloat32 = true,
+            .shaderMixedFloatDotProductFloat16AccFloat32 =
+                mixed_float_dot_product_features.shaderMixedFloatDotProductFloat16AccFloat32,
         },
         vk::PhysicalDeviceFaultFeaturesEXT{
             .deviceFault = device_fault_features.deviceFault,
@@ -1391,13 +1400,13 @@ bool Instance::CreateDevice() {
             .reportAddressBinding = address_binding_report_features.reportAddressBinding,
         },
         vk::PhysicalDeviceMemoryPriorityFeaturesEXT{
-            .memoryPriority = true,
+            .memoryPriority = memory_priority_features.memoryPriority,
         },
         vk::PhysicalDevicePageableDeviceLocalMemoryFeaturesEXT{
-            .pageableDeviceLocalMemory = true,
+            .pageableDeviceLocalMemory = pageable_device_memory_features.pageableDeviceLocalMemory,
         },
         vk::PhysicalDevicePresentModeFifoLatestReadyFeaturesEXT{
-            .presentModeFifoLatestReady = true,
+            .presentModeFifoLatestReady = fifo_latest_ready_features.presentModeFifoLatestReady,
         },
     };
 
