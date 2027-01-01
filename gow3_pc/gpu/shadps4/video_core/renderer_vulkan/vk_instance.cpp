@@ -708,8 +708,17 @@ bool Instance::CreateDevice() {
     // gow3 10 Nov 2026 diagnostics (GOW3_PIPELINE_STATS=1): the driver's statistics of each
     // compute pipeline above 256 threads (registers, local and shared memory), printed when it
     // is created (ComputePipeline).
+    vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR pipeline_statistics_features{};
     if (const char* stats = std::getenv("GOW3_PIPELINE_STATS"); stats && stats[0] == '1') {
-        pipeline_statistics = add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+        if (supports_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME)) {
+            const auto pipeline_statistics_chain = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2,
+                vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
+            pipeline_statistics_features =
+                pipeline_statistics_chain.get<vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR>();
+        }
+        pipeline_statistics = pipeline_statistics_features.pipelineExecutableInfo &&
+            add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
         std::printf("GPU pipeline statistics: %d\n", int(pipeline_statistics));
     }
     const auto& maintenance_5_features =
@@ -1352,7 +1361,7 @@ bool Instance::CreateDevice() {
             .deviceFault = true,
         },
         vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{
-            .pipelineExecutableInfo = true,
+            .pipelineExecutableInfo = pipeline_statistics_features.pipelineExecutableInfo,
         },
         vk::PhysicalDeviceAddressBindingReportFeaturesEXT{
             .reportAddressBinding = true,
