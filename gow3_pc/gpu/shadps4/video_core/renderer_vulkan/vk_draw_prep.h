@@ -125,10 +125,9 @@ public:
         std::vector<u32> commands;
         std::unique_ptr<PreparedDraw[]> draws;
         u32 num_draws{};
-        u32 draws_capacity{}; ///< gow3 21 Oct 2026 (GOW3_PREP_POOL=1): length of `draws`
+        u32 draws_capacity{}; ///< capacity of `draws` for reuse
         std::vector<std::unique_ptr<u32[]>> flat_chunks; ///< from the claiming worker
-        /// gow3 21 Oct 2026 (GOW3_PREP_POOL=1): blocks larger than a chunk (kept apart:
-        /// only standard chunks go back to the pool).
+        /// Blocks larger than a chunk are kept apart; only standard chunks go back to the pool.
         std::vector<std::unique_ptr<u32[]>> flat_big_chunks;
         u64 start_checksum{}, end_checksum{}; ///< set by the scanner
         AmdGpu::RegDelta delta;                ///< registers written, values at the end
@@ -136,8 +135,7 @@ public:
         std::atomic<bool> claimed{false};
         std::atomic<bool> gpu_done{false};
 
-        /// gow3 21 Oct 2026 (GOW3_PREP_POOL=1): hands its chunks back to the workers'
-        /// pool instead of freeing them (on whichever thread drops the last reference).
+        /// Returns standard chunks to the bounded worker pool when the last reference drops.
         ~Submission();
     };
 

@@ -74,7 +74,7 @@ u32 DefaultWorkerCount() {
 bool ChunkPoolEnabled() {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_PREP_POOL");
-        return env && env[0] == '1';
+        return !env || env[0] != '0';
     }();
     return enabled;
 }
@@ -295,9 +295,9 @@ DrawPreparation::~DrawPreparation() {
 }
 
 namespace {
-/// gow3 21 Oct 2026 (GOW3_PREP_POOL=1): finished submissions with their buffers, for Build.
+/// Finished submissions retained for reuse. Keep this pool small on memory-constrained PCs.
 struct SubmissionPool {
-    static constexpr size_t MaxSpare = 256;
+    static constexpr size_t MaxSpare = 32;
     static constexpr size_t MaxKeptCommandWords = 256 * 1024; ///< 1 MiB
     static constexpr u32 MaxKeptDraws = 2048;
     std::mutex mutex;
@@ -347,7 +347,7 @@ std::shared_ptr<DrawPreparation::Submission> DrawPreparation::Build(
         return {};
     }
     if (ChunkPoolEnabled()) {
-        // gow3 21 Oct 2026 (GOW3_PREP_POOL=1): a recycled submission, reset to a new one's state.
+        // Reuse a completed submission after resetting its per-submission state.
         Submission* reused = nullptr;
         {
             auto& pool = Submissions();
