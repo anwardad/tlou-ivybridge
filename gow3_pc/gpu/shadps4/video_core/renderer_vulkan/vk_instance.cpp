@@ -745,7 +745,16 @@ bool Instance::CreateDevice() {
         LOG_INFO(Render_Vulkan, "- extendedDynamicState3ColorWriteMask: {}",
                  dynamic_state_3_features.extendedDynamicState3ColorWriteMask);
     }
-    custom_border_color = add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
+    vk::PhysicalDeviceCustomBorderColorFeaturesEXT custom_border_color_features{};
+    if (supports_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME)) {
+        const auto custom_border_color_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
+        custom_border_color_features =
+            custom_border_color_chain.get<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
+    }
+    custom_border_color =
+        custom_border_color_features.customBorderColors &&
+        add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
     // gow3 20 Oct 2026 (GitHub #81, a 2 GB card): without this, NVIDIA refuses device-local memory
     // once the card's own memory is used up (ErrorOutOfDeviceMemory at 15,360 MiB on a 16 GB RTX
     // 5080), and the buffer arenas, which only take device-local memory, stopped the game. With
@@ -1197,8 +1206,9 @@ bool Instance::CreateDevice() {
             .extendedDynamicState2 = extended_dynamic_state2_ext,
         },
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
-            .customBorderColors = true,
-            .customBorderColorWithoutFormat = true,
+            .customBorderColors = custom_border_color,
+            .customBorderColorWithoutFormat =
+                custom_border_color && custom_border_color_features.customBorderColorWithoutFormat,
         },
         vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT{
             .extendedDynamicState3ColorWriteMask =
