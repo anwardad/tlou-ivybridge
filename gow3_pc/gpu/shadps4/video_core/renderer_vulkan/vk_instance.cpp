@@ -800,11 +800,22 @@ bool Instance::CreateDevice() {
     // #56). Pipelines then carry their vertex formats (the upstream path for drivers without
     // the extension). GOW3_VERTEX_INPUT_DYNAMIC=1/0 forces it on or off.
     {
+        bool vertex_input_dynamic_state_feature = false;
+        if (supports_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME)) {
+            const auto vertex_input_dynamic_state_chain = physical_device.getFeatures2<
+                vk::PhysicalDeviceFeatures2,
+                vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
+            vertex_input_dynamic_state_feature =
+                vertex_input_dynamic_state_chain
+                    .get<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>()
+                    .vertexInputDynamicState;
+        }
         const char* env = std::getenv("GOW3_VERTEX_INPUT_DYNAMIC");
         const bool intel_windows = driver_id == vk::DriverId::eIntelProprietaryWindows;
         const bool wanted = env ? env[0] == '1' : !intel_windows;
         vertex_input_dynamic_state =
-            wanted && add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+            wanted && vertex_input_dynamic_state_feature &&
+            add_extension(VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
         if (!vertex_input_dynamic_state) {
             std::printf("GPU: vertex input dynamic state off (%s); pipelines carry their vertex "
                         "formats\n",
@@ -1205,7 +1216,7 @@ bool Instance::CreateDevice() {
             .nullDescriptor = true,
         },
         vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT{
-            .vertexInputDynamicState = true,
+            .vertexInputDynamicState = vertex_input_dynamic_state,
         },
         vk::PhysicalDevicePrimitiveTopologyListRestartFeaturesEXT{
             .primitiveTopologyListRestart = list_restart_features.primitiveTopologyListRestart,
