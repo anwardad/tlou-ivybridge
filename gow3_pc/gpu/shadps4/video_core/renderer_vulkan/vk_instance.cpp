@@ -688,11 +688,35 @@ bool Instance::CreateDevice() {
                "Required Vulkan feature unavailable: nullDescriptor");
 
     // Optional
+    vk::PhysicalDeviceFaultFeaturesEXT device_fault_features{};
+    vk::PhysicalDeviceAddressBindingReportFeaturesEXT address_binding_report_features{};
+    const auto enable_device_fault_reporting = [&] {
+        if (!supports_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) {
+            return false;
+        }
+        const auto device_fault_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceFaultFeaturesEXT>();
+        device_fault_features =
+            device_fault_chain.get<vk::PhysicalDeviceFaultFeaturesEXT>();
+        return device_fault_features.deviceFault &&
+            add_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+    };
+    const auto enable_address_binding_reports = [&] {
+        if (!supports_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
+            return false;
+        }
+        const auto address_binding_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceAddressBindingReportFeaturesEXT>();
+        address_binding_report_features =
+            address_binding_chain.get<vk::PhysicalDeviceAddressBindingReportFeaturesEXT>();
+        return address_binding_report_features.reportAddressBinding &&
+            add_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME);
+    };
     if (const char* diag=std::getenv("GOW3_GPU_CHECKPOINTS"); diag && (diag[0]=='1' || diag[0]=='2')) {
         gpu_checkpoints=add_extension(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
         std::printf("GPU checkpoints enabled: %d\n",int(gpu_checkpoints));
-        device_fault=add_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
-        address_binding_report=add_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME);
+        device_fault=enable_device_fault_reporting();
+        address_binding_report=enable_address_binding_reports();
         std::printf("GPU device fault reports enabled: %d\n",int(device_fault));
     } else if (diag && diag[0]=='4') {
         // =4: the checkpoints alone, without the fault report that loses the device at the menu.
@@ -702,7 +726,7 @@ bool Instance::CreateDevice() {
         // gow3 24 Oct 2026: =3, the fault report alone. With the checkpoints (1, 2) The Last of
         // Us lost the device at its main menu, every time (a write to GPU address 0 after
         // dispatch 15d34dcb), while its own device loss came minutes into a level.
-        device_fault=add_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+        device_fault=enable_device_fault_reporting();
         std::printf("GPU device fault reports enabled: %d (no checkpoints)\n",int(device_fault));
     }
     // gow3 10 Nov 2026 diagnostics (GOW3_PIPELINE_STATS=1): the driver's statistics of each
@@ -1358,13 +1382,13 @@ bool Instance::CreateDevice() {
             .shaderMixedFloatDotProductFloat16AccFloat32 = true,
         },
         vk::PhysicalDeviceFaultFeaturesEXT{
-            .deviceFault = true,
+            .deviceFault = device_fault_features.deviceFault,
         },
         vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{
             .pipelineExecutableInfo = pipeline_statistics_features.pipelineExecutableInfo,
         },
         vk::PhysicalDeviceAddressBindingReportFeaturesEXT{
-            .reportAddressBinding = true,
+            .reportAddressBinding = address_binding_report_features.reportAddressBinding,
         },
         vk::PhysicalDeviceMemoryPriorityFeaturesEXT{
             .memoryPriority = true,
