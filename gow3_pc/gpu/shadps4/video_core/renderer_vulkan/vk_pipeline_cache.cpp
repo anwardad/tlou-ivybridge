@@ -2000,8 +2000,7 @@ const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& p
             return nullptr;
         }
     }
-    // gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1): with the hash the worker computed (key_hash is 0 when
-    // the switch is off).
+    // The worker precomputed this hash when CPU trims are enabled (0 when they are disabled).
     const auto it = prepared.key_hash ? graphics_pipelines.find(prepared.key, prepared.key_hash)
                                       : graphics_pipelines.find(prepared.key);
     if (it == graphics_pipelines.end() || it->second->Failed()) {

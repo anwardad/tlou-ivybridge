@@ -97,12 +97,12 @@ bool DepthFeedbackGeneral() {
     }();
     return enabled;
 }
-// gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1, low-end CPUs): small savings on the GPU command thread's
-// per-draw path that change no result (each one names this switch).
+// Low-end CPU fast paths on the GPU command thread; they preserve rendering results.
+// GOW3_CPU_TRIMS=0 disables them for A/B testing or regression diagnosis.
 bool CpuTrims() {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_CPU_TRIMS");
-        return env && env[0] == '1';
+        return !env || env[0] != '0';
     }();
     return enabled;
 }
@@ -5450,7 +5450,7 @@ void Rasterizer::SyncSrtTables(const Shader::Info& info) {
         }
     }
     static const bool stats = std::getenv("GOW3_FRAME_STATS") != nullptr;
-    // gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1): the clock every 256 walks (once a table had synced it
+    // With CPU trims enabled, the clock is read every 256 walks (once a table had synced it
     // was read on every walk: ~1% of the GPU command thread).
     static u32 stat_walks = 0;
     if (stats && srt_syncs && (!CpuTrims() || (++stat_walks & 255) == 0)) {
@@ -7530,7 +7530,7 @@ static bool TracedShader(u64 hash) {
 void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* prepared,
                               Shader::Backend::Bindings& binding, u32& write_index,
                               bool& barrier, bool on_helper) {
-    // gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1): a stage without images only binds its samplers (the
+    // With CPU trims enabled, a stage without images only binds its samplers (the
     // path below did the same after clearing its lists and initializing ~1 KiB of memo state).
     if (CpuTrims() && stage.images.empty()) {
         BindSamplers(stage, prepared, binding, write_index);
@@ -7565,7 +7565,7 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
     // To emulate storing to explicit mip levels, build a descriptor array with each mip level.
     boost::container::small_vector<u32, 8> image_descriptor_array_sizes;
     // TextureSetMemo: what this call resolves, to remember when the set qualifies.
-    // GOW3_CPU_TRIMS=1: a reused array; only a memoizing call (GPU command thread) resets the
+    // CPU trims reuse an array; only a memoizing call (GPU command thread) resets the
     // entries of its images, the only ones it writes and copies.
     std::optional<std::array<TextureSetEntry, TextureSet::MaxImages>> resolved_local;
     auto& resolved = CpuTrims() ? texture_set_scratch : resolved_local.emplace();

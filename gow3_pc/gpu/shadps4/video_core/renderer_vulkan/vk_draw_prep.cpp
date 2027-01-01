@@ -79,11 +79,11 @@ bool ChunkPoolEnabled() {
     return enabled;
 }
 
-/// gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1): see PreparedDraw::key_hash.
+/// The low-end CPU fast paths default on; GOW3_CPU_TRIMS=0 restores the original path.
 bool CpuTrimsEnabled() {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_CPU_TRIMS");
-        return env && env[0] == '1';
+        return !env || env[0] != '0';
     }();
     return enabled;
 }

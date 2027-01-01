@@ -82,8 +82,8 @@ struct PreparedDraw {
     std::atomic<u32> state{Pending};
     u64 reg_checksum{};
     GraphicsPipelineKey key{};
-    /// gow3 21 Oct 2026 (GOW3_CPU_TRIMS=1): std::hash of `key`, computed by the worker so the
-    /// GPU thread's pipeline lookup skips hashing it (0: not computed).
+    /// With CPU trims enabled, std::hash of `key` is computed by the worker so the GPU thread's
+    /// pipeline lookup skips hashing it (0: not computed).
     u64 key_hash{};
     u32 num_stages{};
     std::array<PreparedStage, MaxShaderStages> stages{};
