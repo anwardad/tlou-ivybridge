@@ -717,7 +717,17 @@ bool Instance::CreateDevice() {
         feature_chain.get<vk::PhysicalDeviceMaintenance5FeaturesKHR>().maintenance5 &&
         feature_chain.get<vk::PhysicalDevicePipelineBinaryFeaturesKHR>().pipelineBinaries &&
         add_extension(VK_KHR_PIPELINE_BINARY_EXTENSION_NAME);
-    maintenance_8 = add_extension(VK_KHR_MAINTENANCE_8_EXTENSION_NAME);
+    // VK_KHR_maintenance8 has a feature bit in addition to its extension name.
+    // Query it before enabling the extension or putting its feature node in the device chain.
+    vk::PhysicalDeviceMaintenance8FeaturesKHR maintenance_8_features{};
+    if (supports_extension(VK_KHR_MAINTENANCE_8_EXTENSION_NAME)) {
+        const auto maintenance_8_chain = physical_device.getFeatures2<
+            vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceMaintenance8FeaturesKHR>();
+        maintenance_8_features =
+            maintenance_8_chain.get<vk::PhysicalDeviceMaintenance8FeaturesKHR>();
+    }
+    maintenance_8 = maintenance_8_features.maintenance8 &&
+        add_extension(VK_KHR_MAINTENANCE_8_EXTENSION_NAME);
     vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT feedback_loop_layout_features{};
     vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT
         feedback_loop_dynamic_state_features{};
@@ -1284,7 +1294,7 @@ bool Instance::CreateDevice() {
             .pipelineBinaries = true,
         },
         vk::PhysicalDeviceMaintenance8FeaturesKHR{
-            .maintenance8 = true,
+            .maintenance8 = maintenance_8_features.maintenance8,
         },
         vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT{
             .attachmentFeedbackLoopLayout =
