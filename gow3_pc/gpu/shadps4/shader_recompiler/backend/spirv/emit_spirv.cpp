@@ -1269,13 +1269,27 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
                 }
             }
         }
-        if (buffer_stores || buffer_atomics || image_writes || image_atomics) {
+        // Some internal writable descriptors (such as DMA fault tracking) are generated
+        // from shader metadata and therefore have no corresponding guest store instruction.
+        // Keep the descriptor check as well as the final-IR scan to avoid letting those through.
+        u32 writable_buffer_resources = 0;
+        u32 writable_image_resources = 0;
+        for (const auto& buffer : program.info.buffers) {
+            writable_buffer_resources += buffer.is_written;
+        }
+        for (const auto& image : program.info.images) {
+            writable_image_resources += image.is_written;
+        }
+        if (writable_buffer_resources || writable_image_resources || buffer_stores ||
+            buffer_atomics || image_writes || image_atomics) {
             LOG_ERROR(Render_Recompiler,
                       "Shader {:#x} uses storage side effects in stage {} "
-                      "(buffer stores: {}, buffer atomics: {}, image writes: {}, image atomics: {}), "
+                      "(buffer stores: {}, buffer atomics: {}, image writes: {}, image atomics: {}; "
+                      "writable buffer resources: {}, writable image resources: {}), "
                       "but this Vulkan device does not support vertexPipelineStoresAndAtomics",
                       program.info.pgm_hash, u32(program.info.sw_stage), buffer_stores,
-                      buffer_atomics, image_writes, image_atomics);
+                      buffer_atomics, image_writes, image_atomics, writable_buffer_resources,
+                      writable_image_resources);
             return {};
         }
     }
