@@ -22,6 +22,7 @@
 #include "shader_recompiler/frontend/translate/translate.h"
 #include "shader_recompiler/ir/basic_block.h"
 #include "shader_recompiler/ir/program.h"
+#include "shader_recompiler/ir/passes/resource_pass.h"
 #include "shader_recompiler/runtime_info.h"
 
 namespace Shader::Backend::SPIRV {
@@ -1247,18 +1248,34 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
         }
     }
     if (!supports_stage_stores_and_atomics) {
-        bool writes_storage = false;
-        for (const auto& buffer : program.info.buffers) {
-            writes_storage |= buffer.is_written;
+        // Check the final IR instructions directly rather than relying only on descriptor
+        // metadata. This also reports which kind of side effect blocks this shader on devices
+        // without vertexPipelineStoresAndAtomics.
+        u32 buffer_stores = 0;
+        u32 buffer_atomics = 0;
+        u32 image_writes = 0;
+        u32 image_atomics = 0;
+        for (IR::Block* const block : program.blocks) {
+            for (const IR::Inst& inst : block->Instructions()) {
+                if (Optimization::IsBufferAtomic(inst)) {
+                    ++buffer_atomics;
+                } else if (Optimization::IsBufferStore(inst)) {
+                    ++buffer_stores;
+                }
+                if (Optimization::IsImageAtomicInstruction(inst)) {
+                    ++image_atomics;
+                } else if (inst.GetOpcode() == IR::Opcode::ImageWrite) {
+                    ++image_writes;
+                }
+            }
         }
-        for (const auto& image : program.info.images) {
-            writes_storage |= image.is_written;
-        }
-        if (writes_storage) {
+        if (buffer_stores || buffer_atomics || image_writes || image_atomics) {
             LOG_ERROR(Render_Recompiler,
-                      "Shader {:#x} writes storage memory in stage {}, but this Vulkan device "
-                      "does not support vertexPipelineStoresAndAtomics",
-                      program.info.pgm_hash, u32(program.info.sw_stage));
+                      "Shader {:#x} uses storage side effects in stage {} "
+                      "(buffer stores: {}, buffer atomics: {}, image writes: {}, image atomics: {}), "
+                      "but this Vulkan device does not support vertexPipelineStoresAndAtomics",
+                      program.info.pgm_hash, u32(program.info.sw_stage), buffer_stores,
+                      buffer_atomics, image_writes, image_atomics);
             return {};
         }
     }
