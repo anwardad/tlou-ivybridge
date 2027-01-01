@@ -646,6 +646,12 @@ bool Instance::CreateDevice() {
     ASSERT_MSG(add_extension(VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME),
                "Required Vulkan extension unavailable: {}",
                VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME);
+    const auto vertex_attribute_divisor_chain = physical_device.getFeatures2<
+        vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVertexAttributeDivisorFeatures>();
+    const auto vertex_attribute_divisor_features =
+        vertex_attribute_divisor_chain.get<vk::PhysicalDeviceVertexAttributeDivisorFeatures>();
+    ASSERT_MSG(vertex_attribute_divisor_features.vertexAttributeInstanceRateDivisor,
+               "Required Vulkan feature unavailable: vertexAttributeInstanceRateDivisor");
     ASSERT_MSG(add_extension(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME),
                "Required Vulkan extension unavailable: {}", VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
 
@@ -1250,7 +1256,8 @@ bool Instance::CreateDevice() {
             .provokingVertexLast = provoking_vertex,
         },
         vk::PhysicalDeviceVertexAttributeDivisorFeatures{
-            .vertexAttributeInstanceRateDivisor = true,
+            .vertexAttributeInstanceRateDivisor =
+                vertex_attribute_divisor_features.vertexAttributeInstanceRateDivisor,
         },
         vk::PhysicalDeviceMaintenance5FeaturesKHR{
             .maintenance5 = true,
